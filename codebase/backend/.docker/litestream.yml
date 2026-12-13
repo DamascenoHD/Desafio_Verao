@@ -1,0 +1,10 @@
+dbs:
+  - path: ${SQLITE_DB_PATH}
+    replicas:
+      - type: gcs
+        bucket: ${LITESTREAM_GCS_BUCKET}
+        path: cuiudo-db
+        sync-interval: 1s
+        snapshot-interval: 1h
+        retention: 168h
+        validation-interval: 12h

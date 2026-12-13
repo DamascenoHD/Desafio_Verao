@@ -1,0 +1,36 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*-key.json
+service-account*.json
+
+# Local data, logs and temporary files
+*.db
+*.db-wal
+*.db-shm
+data/
+logs/
+*.log
+tmp/
+
+# Backend build output
+codebase/backend/target/
+*.jar
+*.class
+.mvn/wrapper/maven-wrapper.jar
+
+# Frontend dependencies and build output
+codebase/frontend/node_modules/
+codebase/frontend/.next/
+codebase/frontend/out/
+codebase/frontend/.swc/
+
+# Operating systems and IDEs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

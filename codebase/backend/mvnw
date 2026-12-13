@@ -1,0 +1,43 @@
+#!/usr/bin/env sh
+# Lightweight Maven Wrapper bootstrap. Downloads the pinned Maven distribution on first use.
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+WRAPPER_PROPERTIES="$SCRIPT_DIR/.mvn/wrapper/maven-wrapper.properties"
+DISTRIBUTION_URL=$(sed -n 's/^distributionUrl=//p' "$WRAPPER_PROPERTIES" | head -n 1)
+if [ -z "$DISTRIBUTION_URL" ]; then
+  echo "distributionUrl ausente em $WRAPPER_PROPERTIES" >&2
+  exit 1
+fi
+ARCHIVE_NAME=${DISTRIBUTION_URL##*/}
+MAVEN_VERSION=$(printf '%s' "$ARCHIVE_NAME" | sed -E 's/^apache-maven-([0-9.]+)-bin\.zip$/\1/')
+if [ "$MAVEN_VERSION" = "$ARCHIVE_NAME" ]; then
+  echo "Nome de distribuição Maven não reconhecido: $ARCHIVE_NAME" >&2
+  exit 1
+fi
+MAVEN_USER_HOME=${MAVEN_USER_HOME:-"${HOME}/.m2"}
+DIST_ROOT="$MAVEN_USER_HOME/wrapper/dists/apache-maven-$MAVEN_VERSION"
+MAVEN_HOME="$DIST_ROOT/apache-maven-$MAVEN_VERSION"
+
+if [ ! -x "$MAVEN_HOME/bin/mvn" ]; then
+  mkdir -p "$DIST_ROOT"
+  TMP_DIR=$(mktemp -d "$DIST_ROOT/.download.XXXXXX")
+  trap 'rm -rf "$TMP_DIR"' EXIT HUP INT TERM
+  ARCHIVE_PATH="$TMP_DIR/$ARCHIVE_NAME"
+  echo "Baixando Apache Maven $MAVEN_VERSION..."
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$DISTRIBUTION_URL" -o "$ARCHIVE_PATH"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q "$DISTRIBUTION_URL" -O "$ARCHIVE_PATH"
+  else
+    echo "É necessário instalar curl ou wget para inicializar o Maven Wrapper." >&2
+    exit 1
+  fi
+  command -v unzip >/dev/null 2>&1 || { echo "É necessário instalar unzip." >&2; exit 1; }
+  unzip -q "$ARCHIVE_PATH" -d "$TMP_DIR"
+  mv "$TMP_DIR/apache-maven-$MAVEN_VERSION" "$MAVEN_HOME"
+  rm -rf "$TMP_DIR"
+  trap - EXIT HUP INT TERM
+fi
+
+exec "$MAVEN_HOME/bin/mvn" "$@"

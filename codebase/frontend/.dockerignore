@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+.swc/
+.env
+.env.*
+!.env.example
+*.log
+.git/

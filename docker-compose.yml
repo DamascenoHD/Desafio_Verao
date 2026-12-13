@@ -1,0 +1,53 @@
+services:
+  backend:
+    build:
+      context: ./codebase/backend
+      dockerfile: Dockerfile
+    container_name: cuiudo-backend
+    env_file:
+      - ./codebase/backend/.env
+    ports:
+      - "8080:8080"
+    volumes:
+      - cuiudo_sqlite_data:/data
+      - cuiudo_backend_logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/api/v1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - cuiudo-net
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./codebase/frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: "http://localhost:8080/api/v1"
+        NEXT_PUBLIC_APP_NAME: "Desafio Cuiudo"
+        NEXT_PUBLIC_AUTH_MODE: "BEARER"
+    container_name: cuiudo-frontend
+    env_file:
+      - ./codebase/frontend/.env
+    environment:
+      # The standalone image is a production build, even though the example env is dev-oriented.
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - cuiudo-net
+    restart: unless-stopped
+
+volumes:
+  cuiudo_sqlite_data:
+  cuiudo_backend_logs:
+
+networks:
+  cuiudo-net:
+    driver: bridge

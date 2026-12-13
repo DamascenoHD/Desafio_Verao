@@ -1,0 +1,177 @@
+substitutions:
+  _REGION: southamerica-east1
+  _REPO: cuiudo-repo
+  _APP_VERSION: "0.1.0"
+  _BACKEND_SERVICE: cuiudo-backend
+  _FRONTEND_SERVICE: cuiudo-frontend
+  _ENV_FILE_BACKEND: codebase/backend/.env.prod
+  _ENV_FILE_FRONTEND: codebase/frontend/.env.prod
+
+steps:
+  # Step 1 — Build do backend.
+  - id: build-backend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - codebase/backend/Dockerfile
+      - -t
+      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:${_APP_VERSION}
+      - -t
+      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:latest
+      - codebase/backend
+
+  # Step 2 — Push do backend.
+  - id: push-backend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend
+    waitFor: [build-backend]
+
+  # Step 3 — Prepara env-vars-file sem segredos. Sem .env.prod, usa defaults de produção.
+  - id: prepare-backend-env
+    name: gcr.io/cloud-builders/gcloud
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        if [[ -f "${_ENV_FILE_BACKEND}" ]]; then
+          SOURCE_ENV="${_ENV_FILE_BACKEND}"
+        else
+          SOURCE_ENV=/workspace/backend-prod.env
+          cat > "$${SOURCE_ENV}" <<'ENVVARS'
+        SPRING_PROFILES_ACTIVE=prod
+        SERVER_PORT=8080
+        TZ=America/Sao_Paulo
+        SQLITE_DB_PATH=/data/cuiudo.db
+        APP_LOGS_DIR=/app/logs
+        APP_TEMP_DIR=/app/tmp
+        ADMIN_DEFAULT_USERNAME=admin
+        JWT_EXPIRATION_MINUTES=480
+        AUTH_TRANSPORT_MODE=COOKIE_HTTPONLY
+        AUTH_COOKIE_NAME=cuiudo_access_token
+        AUTH_COOKIE_SECURE=true
+        AUTH_COOKIE_SAMESITE=Lax
+        LITESTREAM_ENABLED=true
+        LITESTREAM_GCS_BUCKET=pptnc-stage-cuiudo-sqlite-repl
+        VAULT_ENABLED=true
+        VAULT_GCS_BUCKET=pptnc-stage-cuiudo-vault
+        GCP_PROJECT_ID=pptnc-stage
+        ENVVARS
+        fi
+        infra/scripts/env-to-cloudrun.sh "$${SOURCE_ENV}" /workspace/backend-env.yaml
+    waitFor: [push-backend]
+
+  # Step 4 — Deploy do backend (uma instância para evitar split-brain do SQLite).
+  - id: deploy-backend
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        gcloud run deploy "${_BACKEND_SERVICE}" \
+          --image="southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:${_APP_VERSION}" \
+          --region="${_REGION}" \
+          --service-account="sa-cuiudo-backend@$PROJECT_ID.iam.gserviceaccount.com" \
+          --allow-unauthenticated \
+          --port=8080 --cpu=1 --memory=1Gi --no-cpu-throttling \
+          --min-instances=0 --max-instances=1 --concurrency=40 \
+          --env-vars-file=/workspace/backend-env.yaml \
+          --set-secrets=JWT_SECRET=cuiudo-jwt-secret:latest,ADMIN_DEFAULT_PASSWORD=cuiudo-admin-password:latest,INTERNAL_SCHEDULER_TOKEN=cuiudo-scheduler-token:latest
+        gcloud run services describe "${_BACKEND_SERVICE}" --region="${_REGION}" \
+          --format='value(status.url)' > /workspace/backend_url.txt
+    waitFor: [prepare-backend-env]
+
+  # Step 5 — Build do frontend com configurações públicas embutidas no bundle.
+  - id: build-frontend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - codebase/frontend/Dockerfile
+      - --build-arg
+      - NEXT_PUBLIC_API_BASE_URL=/api/bff
+      - --build-arg
+      - NEXT_PUBLIC_APP_NAME=Desafio Cuiudo
+      - --build-arg
+      - NEXT_PUBLIC_AUTH_MODE=COOKIE_HTTPONLY
+      - -t
+      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:${_APP_VERSION}
+      - -t
+      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:latest
+      - codebase/frontend
+    waitFor: [deploy-backend]
+
+  # Step 6 — Push do frontend.
+  - id: push-frontend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend
+    waitFor: [build-frontend]
+
+  # Step 7 — Prepara env-vars-file do frontend e injeta a URL real do backend.
+  - id: prepare-frontend-env
+    name: gcr.io/cloud-builders/gcloud
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        BACKEND_URL=$(cat /workspace/backend_url.txt)
+        if [[ -f "${_ENV_FILE_FRONTEND}" ]]; then
+          SOURCE_ENV="${_ENV_FILE_FRONTEND}"
+        else
+          SOURCE_ENV=/workspace/frontend-prod.env
+          cat > "$${SOURCE_ENV}" <<'ENVVARS'
+        NODE_ENV=production
+        PORT=3000
+        HOSTNAME=0.0.0.0
+        NEXT_PUBLIC_APP_NAME=Desafio Cuiudo
+        NEXT_PUBLIC_API_BASE_URL=/api/bff
+        NEXT_PUBLIC_AUTH_MODE=COOKIE_HTTPONLY
+        ENVVARS
+        fi
+        infra/scripts/env-to-cloudrun.sh "$${SOURCE_ENV}" /workspace/frontend-env.yaml "BACKEND_INTERNAL_URL=$${BACKEND_URL}"
+    waitFor: [push-frontend]
+
+  # Step 8 — Deploy do frontend e atualiza CORS com a origem publicada.
+  - id: deploy-frontend
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        gcloud run deploy "${_FRONTEND_SERVICE}" \
+          --image="southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:${_APP_VERSION}" \
+          --region="${_REGION}" \
+          --service-account="sa-cuiudo-frontend@$PROJECT_ID.iam.gserviceaccount.com" \
+          --allow-unauthenticated \
+          --port=3000 --cpu=1 --memory=512Mi \
+          --min-instances=0 --max-instances=3 --concurrency=80 \
+          --env-vars-file=/workspace/frontend-env.yaml
+        FRONTEND_URL=$(gcloud run services describe "${_FRONTEND_SERVICE}" --region="${_REGION}" --format='value(status.url)')
+        gcloud run services update "${_BACKEND_SERVICE}" --region="${_REGION}" \
+          --update-env-vars="CORS_ALLOWED_ORIGINS=$${FRONTEND_URL}"
+        printf '%s\n' "$${FRONTEND_URL}" > /workspace/frontend_url.txt
+    waitFor: [prepare-frontend-env]
+
+  # Step 9 — Smoke test do que existe nesta sprint (health e placeholder /).
+  # /login só será criado na Sprint 3 e, portanto, não faz parte deste smoke test.
+  - id: smoke-test
+    name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        BACKEND_URL=$(cat /workspace/backend_url.txt)
+        FRONTEND_URL=$(cat /workspace/frontend_url.txt)
+        curl --fail --silent --show-error "$${BACKEND_URL}/api/v1/health"
+        curl --fail --silent --show-error "$${FRONTEND_URL}/"
+    waitFor: [deploy-frontend]
+
+serviceAccount: projects/pptnc-stage/serviceAccounts/sa-cuiudo-cloudbuild@pptnc-stage.iam.gserviceaccount.com
+options:
+  logging: CLOUD_LOGGING_ONLY
