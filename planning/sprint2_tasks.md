@@ -25,22 +25,24 @@
 
 ## 2. Lista Detalhada de Tasks (Para o Agente Programador)
 
+> **Estado do executor em 2026-12-13:** T2.1–T2.12 implementadas no código. A suíte da T2.13 foi criada, mas `./mvnw test` não pôde iniciar porque o wrapper não conseguiu resolver `dlcdn.apache.org` (DNS). T2.14 permanece pendente porque Docker/Compose não estão instalados no ambiente executor. Não marcar a sprint como concluída até testes/build e validação humana.
+
 ### Bloco A — Configuração Web, OpenAPI 3, CORS e Tratamento Global de Erros
 
-- [ ] **T2.1 — Configurar `CorsConfig` lendo `CORS_ALLOWED_ORIGINS`:**
+- [x] **T2.1 — Configurar `CorsConfig` lendo `CORS_ALLOWED_ORIGINS`:**
   - Criar `config/CorsConfig.java` implementando `WebMvcConfigurer` (será integrado ao `HttpSecurity` na Sprint 4).
   - Ler a lista de origens permitidas de `${CORS_ALLOWED_ORIGINS:http://localhost:3000}` (separadas por vírgula; **proibido** usar `*`).
   - Métodos permitidos: `GET, POST, PUT, PATCH, DELETE, OPTIONS`.
   - Headers permitidos: `Authorization, Content-Type, X-Requested-With, X-Correlation-Id`.
   - `allowCredentials(true)` e `maxAge(3600)`.
 
-- [ ] **T2.2 — Aprimorar `OpenApiConfig` com tags, esquemas de segurança e metadados PT-BR:**
+- [x] **T2.2 — Aprimorar `OpenApiConfig` com tags, esquemas de segurança e metadados PT-BR:**
   - Atualizar `config/OpenApiConfig.java` para:
     - Definir título `"API Desafio Cuiudo — BFF"`, versão `"0.1.2"`, descrição clara em PT-BR informando que os endpoints respondem com dados mockados nesta fase.
     - Declarar `SecurityScheme` do tipo `HTTP Bearer (JWT)` (`bearerAuth`) e `API Key` no header `X-Internal-Job-Token` (`internalJobToken`) para documentação visual no Swagger UI.
     - Organizar as tags oficiais: `Autenticação`, `Dashboard e Conteúdos`, `Sessões de Estudo`, `Administração`, `Saúde e Jobs Internos`.
 
-- [ ] **T2.3 — Criar DTO de Erro Padronizado e `GlobalExceptionHandler` (`@RestControllerAdvice`):**
+- [x] **T2.3 — Criar DTO de Erro Padronizado e `GlobalExceptionHandler` (`@RestControllerAdvice`):**
   - Criar `dto/common/ApiErrorResponse.java` e `dto/common/FieldErrorDetail.java` espelhando exatamente o contrato da Seção 5 de `architecture-details.md`:
     - `timestamp` (ISO-8601 UTC), `status` (int), `erro` (código semântico em caixa alta PT-BR), `mensagem` (PT-BR), `caminho` (URI da requisição), `correlationId` (lido do MDC), `detalhes` (lista de `{ campo, mensagem }`).
   - Criar `exception/GlobalExceptionHandler.java` tratando:
@@ -54,7 +56,7 @@
 
 > Todos os DTOs devem ser criados como `record` Java sob `br.com.cuiudo.desafio.dto.*`, com mensagens de validação em PT-BR e anotações `@Schema(description = "...", example = "...")`.
 
-- [ ] **T2.4 — DTOs de Autenticação (`dto/auth/`):**
+- [x] **T2.4 — DTOs de Autenticação (`dto/auth/`):**
   - `LoginRequest`: `username` (`@NotBlank`), `password` (`@NotBlank`).
   - `RegisterRequest`: `username` (`@NotBlank`, `@Size(min=3, max=40)`, `@Pattern(regexp="^[a-zA-Z0-9._]+$")`), `nomeExibicao` (`@NotBlank`, `@Size(min=3, max=80)`), `password` (`@NotBlank`, `@Size(min=6, max=100)`).
   - `UserSummaryResponse`: `id`, `username`, `nomeExibicao`, `perfil` (`MASTER` | `STUDENT`), `status` (`ATIVO` | `ELIMINADO` | `REMOVIDO`), `isentoDesafio`, `saldoMinutos`, `saldoFormatado`, `bloqueios`, `dataEliminacao`.
@@ -62,7 +64,7 @@
   - `RegisterResponse`: `id`, `username`, `nomeExibicao`, `mensagem`.
   - `MessageResponse` (em `dto/common/`): `mensagem`.
 
-- [ ] **T2.5 — DTOs de Dashboard, Calendário e Conteúdos (`dto/dashboard/` e `dto/content/`):**
+- [x] **T2.5 — DTOs de Dashboard, Calendário e Conteúdos (`dto/dashboard/` e `dto/content/`):**
   - `ActiveSessionResponse`: `id`, `conteudoId`, `conteudoNome`, `iniciadaEm`, `limiteEm`, `minutosDecorridos`, `tempoFormatado`.
   - `TimeoutAlertResponse`: `sessaoId`, `conteudoNome`, `minutosCreditados`, `mensagem`.
   - `CalendarDayResponse`: `data` (`YYYY-MM-DD`), `status` (`VERDE` | `AMARELO` | `VERMELHO` | `CAVEIRA` | `NEUTRO` | `EM_ABERTO`), `minutosEstudados`, `bloqueioGasto`.
@@ -72,12 +74,12 @@
   - `DashboardResponse`: `usuario`, `sessaoAtiva`, `alertaTimeoutPendente`, `calendario`, `topConteudos`, `alunosOnline`.
   - `ContentResponse`: `id`, `nome`, `ativo`, `criadoEm`.
 
-- [ ] **T2.6 — DTOs de Sessões de Estudo (`dto/study/`):**
+- [x] **T2.6 — DTOs de Sessões de Estudo (`dto/study/`):**
   - `StartStudyRequest`: `contentId` (`@NotNull`, `@Min(1)`).
   - `StartStudyResponse`: `sessaoId`, `conteudoId`, `conteudoNome`, `iniciadaEm`, `limiteEm`.
   - `StopStudyResponse`: `sessaoId`, `status`, `minutosCreditados`, `saldoAtualMinutos`, `mensagem`.
 
-- [ ] **T2.7 — DTOs de Administração e Jobs Internos (`dto/admin/` e `dto/internal/`):**
+- [x] **T2.7 — DTOs de Administração e Jobs Internos (`dto/admin/` e `dto/internal/`):**
   - `AdminCreateUserRequest`: `username`, `nomeExibicao`, `password` (mesmas regras de validação do cadastro).
   - `ReactivateUserRequest`: `bloqueiosExtras` (`@Min(0)`), `motivo` (`@NotBlank`, `@Size(min=3, max=255)`).
   - `GrantBlocksRequest`: `quantidade` (`@NotNull`, `@Min(1)`), `motivo` (`@NotBlank`, `@Size(min=3, max=255)`).
@@ -98,13 +100,13 @@
 
 > Todos os controllers devem logar `INFO` ao receber requisições mockadas e conter anotações `@Tag`, `@Operation` e `@ApiResponses` (documentando `200`/`201`, `400`, `401`, `403`, `404`, `409` conforme `architecture-details.md` Seção 7).
 
-- [ ] **T2.8 — Criar `AuthController` (`/api/v1/auth`) mockado:**
+- [x] **T2.8 — Criar `AuthController` (`/api/v1/auth`) mockado:**
   - `POST /api/v1/auth/login` $\rightarrow$ `200 OK` com `LoginResponse` mockado (se `username` for `"admin"`, retornar perfil `MASTER`; caso contrário, retornar `STUDENT` ativo `"Guilherme Ottz"`).
   - `POST /api/v1/auth/register` $\rightarrow$ `201 Created` com `RegisterResponse`.
   - `POST /api/v1/auth/logout` $\rightarrow$ `200 OK` com `MessageResponse`.
   - `GET /api/v1/auth/me` $\rightarrow$ `200 OK` com `UserSummaryResponse` mockado.
 
-- [ ] **T2.9 — Criar `DashboardController` e `ContentController` mockados:**
+- [x] **T2.9 — Criar `DashboardController` e `ContentController` mockados:**
   - `GET /api/v1/dashboard` (parâmetros opcionais `ano` e `mes`, validando `mes` entre `1` e `12` e `ano` entre `2020` e `2100`) $\rightarrow$ `200 OK` com `DashboardResponse` fiel ao payload da Seção 7.2 de `architecture-details.md`, contendo:
     - Usuário mockado `"Guilherme Ottz"` (`saldoMinutos: 240`, `saldoFormatado: "4h 00min"`, `bloqueios: 2`).
     - Calendário do mês contendo exemplos reais de dias `VERDE`, `AMARELO`, `VERMELHO`, `NEUTRO` e `EM_ABERTO`.
@@ -112,12 +114,12 @@
     - Lista `alunosOnline` com 2 alunos estudando com tempo `<= 02:00` (ex.: `01:58` e `00:42`).
   - `GET /api/v1/contents` $\rightarrow$ `200 OK` retornando lista mockada de conteúdos ativos (`AOC`, `ASDL`, `ALC`, `Cálculo I`, `Engenharia de Software`).
 
-- [ ] **T2.10 — Criar `StudyController` (`/api/v1/studies`) mockado:**
+- [x] **T2.10 — Criar `StudyController` (`/api/v1/studies`) mockado:**
   - `POST /api/v1/studies/start` $\rightarrow$ `201 Created` com `StartStudyResponse`.
   - `POST /api/v1/studies/stop` $\rightarrow$ `200 OK` com `StopStudyResponse`.
   - `POST /api/v1/studies/{sessionId}/ack-timeout` $\rightarrow$ `200 OK` com `MessageResponse`.
 
-- [ ] **T2.11 — Criar `AdminController` (`/api/v1/admin`) mockado:**
+- [x] **T2.11 — Criar `AdminController` (`/api/v1/admin`) mockado:**
   - `GET /api/v1/admin/users` (query opcionais `status`, `busca`) $\rightarrow$ `200 OK` lista mockada contendo 1 `MASTER`, 2 `STUDENT` `ATIVO` e 1 `STUDENT` `ELIMINADO`.
   - `POST /api/v1/admin/users` $\rightarrow$ `201 Created` com `UserSummaryResponse`.
   - `DELETE /api/v1/admin/users/{userId}` $\rightarrow$ `200 OK` com `MessageResponse`.
@@ -131,7 +133,7 @@
   - `POST /api/v1/admin/sessions/{sessionId}/remove-hours` $\rightarrow$ `200 OK` com `RemoveHoursResponse`.
   - `GET /api/v1/admin/audit-logs` (query opcionais `page`, `size`) $\rightarrow$ `200 OK` lista mockada de `AuditLogResponse`.
 
-- [ ] **T2.12 — Criar `InternalJobController` (`/api/v1/internal/jobs`) mockado e revisar `HealthController`:**
+- [x] **T2.12 — Criar `InternalJobController` (`/api/v1/internal/jobs`) mockado e revisar `HealthController`:**
   - `POST /api/v1/internal/jobs/daily-closing` $\rightarrow$ `200 OK` com `DailyClosingJobResponse`.
   - `POST /api/v1/internal/jobs/vault-snapshot` $\rightarrow$ `200 OK` com `VaultSnapshotJobResponse`.
   - Garantir que `HealthController` (`GET /api/v1/health`) esteja anotado com `@Tag(name = "Saúde e Jobs Internos")` e `@Operation` em PT-BR.
@@ -140,12 +142,12 @@
 
 ### Bloco D — Testes Automatizados de Contrato e Build de Container
 
-- [ ] **T2.13 — Criar suíte de testes `@WebMvcTest` cobrindo todos os controllers mockados:**
+- [ ] **T2.13 — [PARCIAL: suíte criada; execução bloqueada] Criar suíte de testes `@WebMvcTest` cobrindo todos os controllers mockados:**
   - Testar caminho feliz (`200`/`201`) de todos os endpoints criados em `AuthController`, `DashboardController`, `ContentController`, `StudyController`, `AdminController` e `InternalJobController`.
   - Testar validação de entrada (`400 Bad Request`) em pelo menos 3 endpoints (`POST /api/v1/auth/register` com senha curta, `POST /api/v1/studies/start` sem `contentId`, `POST /api/v1/admin/users/{id}/blocks` com `quantidade = 0`), garantindo o formato padronizado `ApiErrorResponse` em PT-BR.
   - Executar `./mvnw test` e confirmar 100% de aprovação.
 
-- [ ] **T2.14 — Verificar build e execução do container backend:**
+- [ ] **T2.14 — [PENDENTE: Docker indisponível neste ambiente executor] Verificar build e execução do container backend:**
   - Executar `docker compose up --build -d backend` e confirmar que o container sobe `healthy` sem erros nos logs (`/app/logs/cuiudo-backend.log`).
 
 ---

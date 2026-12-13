@@ -13,9 +13,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import br.com.cuiudo.desafio.dto.HealthResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/health")
+@Tag(name = "Saúde e Jobs Internos")
 public class HealthController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HealthController.class);
@@ -26,6 +31,10 @@ public class HealthController {
     }
 
     @GetMapping
+    @Operation(summary = "Verificar saúde da API", description = "Executa SELECT 1 no SQLite e informa a disponibilidade do serviço.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Serviço e banco de dados disponíveis."),
+            @ApiResponse(responseCode = "503", description = "Serviço indisponível ou banco de dados sem resposta.") })
     public ResponseEntity<HealthResponse> health() {
         try {
             Integer result = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
