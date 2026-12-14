@@ -2,35 +2,27 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { BookOpen, Clock3, Home, LogOut, Users } from "lucide-react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiClient } from "@/lib/api-client";
+import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
 const links = [
-  { href: "/", label: "Início", icon: Home },
-  { href: "/admin/usuarios", label: "Usuários", icon: Users },
-  { href: "/admin/conteudos", label: "Conteúdos", icon: BookOpen },
-  { href: "/admin/horas", label: "Gerenciar Horas", icon: Clock3 },
+  { href: "/", label: "Início", icon: Home, masterOnly: false },
+  { href: "/admin/usuarios", label: "Usuários", icon: Users, masterOnly: true },
+  { href: "/admin/conteudos", label: "Conteúdos", icon: BookOpen, masterOnly: true },
+  { href: "/admin/horas", label: "Gerenciar Horas", icon: Clock3, masterOnly: true },
 ];
 
 export function AppHeader() {
   const pathname = usePathname();
-  const router = useRouter();
-
-  async function handleLogout() {
-    try {
-      await apiClient.auth.logout();
-      toast.success("Sessão encerrada (modo protótipo).");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível encerrar a sessão.");
-    } finally {
-      router.push("/login");
-    }
-  }
+  const { user, logout } = useAuth();
+  const visibleLinks = links.filter((link) => !link.masterOnly || user?.perfil === "MASTER");
+  const badgeLabel = user?.perfil === "MASTER"
+    ? "Master"
+    : user?.status === "ELIMINADO" ? "Eliminado" : "Ativo";
 
   return (
     <header className="sticky top-0 z-40 h-16 border-b border-slate-200 bg-white">
@@ -41,7 +33,7 @@ export function AppHeader() {
         </Link>
 
         <nav aria-label="Navegação principal" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {links.map(({ href, label, icon: Icon }) => {
+          {visibleLinks.map(({ href, label, icon: Icon }) => {
             const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
             return (
               <Link
@@ -60,11 +52,11 @@ export function AppHeader() {
           })}
         </nav>
 
-        <div className="hidden shrink-0 items-center gap-2 sm:flex">
-          <span className="max-w-36 truncate text-sm font-medium text-slate-700">Guilherme Ottz</span>
-          <Badge variant="secondary" className="border-slate-200 bg-slate-100 text-slate-700">Ativo</Badge>
+        <div className="hidden min-w-0 shrink-0 items-center gap-2 sm:flex">
+          <span className="max-w-36 truncate text-sm font-medium text-slate-700">{user?.nomeExibicao}</span>
+          <Badge className={user?.status === "ELIMINADO" ? "border-red-200 bg-red-50 text-red-700" : "border-slate-200 bg-slate-100 text-slate-700"} variant="secondary">{badgeLabel}</Badge>
         </div>
-        <Button variant="outline" size="sm" className="h-9 shrink-0 px-2.5 sm:px-3" onClick={handleLogout}>
+        <Button variant="outline" size="sm" className="h-9 shrink-0 px-2.5 sm:px-3" onClick={() => void logout()}>
           <LogOut className="h-4 w-4" />
           <span className="hidden sm:inline">Sair</span>
         </Button>

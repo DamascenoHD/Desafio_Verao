@@ -13,6 +13,8 @@
 
 ## 1. Objetivo e Limites de Escopo da Sprint
 
+> **Status de execução:** `EM_ANDAMENTO`. T4.1–T4.15 implementadas em código; T4.16 e T4.17 permanecem pendentes de execução/validação.
+
 * **Objetivo:** Substituir a autenticação e a gestão de usuários mockadas por **persistência real em SQLite (via Flyway + JDBC)**, **segurança real com Spring Security + BCrypt + JWT**, **proteção de rotas no frontend por perfil (`MASTER` vs `STUDENT`)** e **tela de Gestão de Usuários (`/admin/usuarios`) 100% funcional**, permitindo login com o usuário `admin` (configurado via variáveis de ambiente) e auto-cadastro de novos alunos.
 * **Entregável:**
   * Mecanismo de autenticação completo e testável (`login`, `register`, `me`, `logout`).
@@ -31,7 +33,7 @@
 
 ### Bloco A — Dependências, Pragmas SQLite e Schema Inicial (`V1__init.sql`)
 
-- [ ] **T4.1 — Adicionar dependências de Segurança, Flyway e JWT no `codebase/backend/pom.xml`:**
+- [x] **T4.1 — Adicionar dependências de Segurança, Flyway e JWT no `codebase/backend/pom.xml`:**
   - Adicionar:
     - `org.springframework.boot:spring-boot-starter-security`
     - `org.flywaydb:flyway-core` (compatível com SQLite / Spring Boot 3.4+)
@@ -39,7 +41,7 @@
     - `org.springframework.security:spring-security-test` (escopo `test`)
   - Configurar `spring.flyway.enabled=true` e `spring.flyway.locations=classpath:db/migration` no `application.yml`.
 
-- [ ] **T4.2 — Criar `config/SqliteDataSourceConfig.java` com Pragmas e Checkpoint no Shutdown:**
+- [x] **T4.2 — Criar `config/SqliteDataSourceConfig.java` com Pragmas e Checkpoint no Shutdown:**
   - Garantir que o diretório pai de `${SQLITE_DB_PATH:/data/cuiudo.db}` exista antes de abrir conexões.
   - Configurar o `DataSource` (SQLite) aplicando na inicialização e em cada conexão os pragmas obrigatórios definidos em `architecture-details.md` Seção 4.1 e `business-rules-details.md` Seção 6:
     - `PRAGMA foreign_keys = ON;`
@@ -48,11 +50,11 @@
     - `PRAGMA busy_timeout = 5000;`
   - Implementar `@PreDestroy` executando `PRAGMA wal_checkpoint(TRUNCATE);` e registrando log `INFO` de encerramento limpo do SQLite.
 
-- [ ] **T4.3 — Criar migration `src/main/resources/db/migration/V1__init.sql`:**
+- [x] **T4.3 — Criar migration `src/main/resources/db/migration/V1__init.sql`:**
   - Copiar integralmente o DDL definido na Seção 6.2 de `business-rules-details.md`, criando todas as 9 tabelas e seus respectivos índices e `CHECK` constraints:
     - `users`, `contents`, `study_sessions`, `study_session_daily_slices`, `admin_adjustments`, `hour_ledger`, `block_card_ledger`, `daily_calendar_status`, `daily_job_runs`.
 
-- [ ] **T4.4 — Criar utilitário temporal `service/ChallengeDateUtils.java` (`America/Sao_Paulo`):**
+- [x] **T4.4 — Criar utilitário temporal `service/ChallengeDateUtils.java` (`America/Sao_Paulo`):**
   - Centralizar o `ZoneId OFFICIAL_ZONE = ZoneId.of("America/Sao_Paulo")`.
   - Implementar `todaySP()` (`LocalDate.now(OFFICIAL_ZONE)`), `nowUtcIso()` (`Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()`) e `toDateSP(Instant)`.
   - Implementar `calculateNextBusinessDay(LocalDate baseDate)` conforme `business-rules-details.md` Seção 2.2:
@@ -66,17 +68,17 @@
 
 ### Bloco B — Segurança Backend (`Spring Security` + `BCrypt` + `JWT`) e Bootstrap `MASTER`
 
-- [ ] **T4.5 — Criar `security/JwtTokenProvider.java` e `security/AuthenticatedUser.java`:**
+- [x] **T4.5 — Criar `security/JwtTokenProvider.java` e `security/AuthenticatedUser.java`:**
   - Ler `JWT_SECRET` e `JWT_EXPIRATION_MINUTES` (default `480`) do ambiente. Validar no `@PostConstruct` que `JWT_SECRET` possui pelo menos 32 bytes (lançando exceção clara se ausente ou fraco).
   - Gerar tokens assinados com **HS256** contendo `subject` (`username`), `userId` (`Long`), `role` (`MASTER` | `STUDENT`) e `status` (`ATIVO` | `ELIMINADO`).
   - Validar assinatura/expiração e extrair `AuthenticatedUser` (`id`, `username`, `role`, `status`).
 
-- [ ] **T4.6 — Criar `security/JwtAuthenticationFilter.java`, `CustomAuthenticationEntryPoint.java` e `CustomAccessDeniedHandler.java`:**
+- [x] **T4.6 — Criar `security/JwtAuthenticationFilter.java`, `CustomAuthenticationEntryPoint.java` e `CustomAccessDeniedHandler.java`:**
   - `JwtAuthenticationFilter`: extrair token do header `Authorization: Bearer <token>` (estruturando um método auxiliar `resolveToken(HttpServletRequest)` para facilitar suporte a cookie na Sprint 10). Se válido, popular `SecurityContextHolder` com `SimpleGrantedAuthority("ROLE_" + user.role())` e adicionar `userId` no MDC do log.
   - `CustomAuthenticationEntryPoint`: retornar HTTP `401` com `ApiErrorResponse` (`erro = "NAO_AUTENTICADO"`, mensagem em PT-BR `"Autenticação necessária ou sessão expirada."`).
   - `CustomAccessDeniedHandler`: retornar HTTP `403` com `ApiErrorResponse` (`erro = "ACESSO_NEGADO"`, mensagem em PT-BR `"Você não possui permissão para acessar este recurso."`).
 
-- [ ] **T4.7 — Configurar `security/SecurityConfig.java`:**
+- [x] **T4.7 — Configurar `security/SecurityConfig.java`:**
   - Configurar `PasswordEncoder` retornando `new BCryptPasswordEncoder(12)`.
   - Desabilitar CSRF (modo `BEARER` stateless nas Sprints 4–9; será reabilitado/adaptado para Cookie na Sprint 10), ativar `CorsConfigurationSource` lendo `CORS_ALLOWED_ORIGINS` e definir `SessionCreationPolicy.STATELESS`.
   - Regras de autorização:
@@ -85,7 +87,7 @@
     - `/api/v1/internal/**`: validar header `X-Internal-Job-Token` contra `${INTERNAL_SCHEDULER_TOKEN}` (retornando `401` se inválido).
     - Qualquer outra rota `/api/v1/**`: `authenticated()`.
 
-- [ ] **T4.8 — Criar `config/MasterUserSeeder.java` (`ApplicationRunner`):**
+- [x] **T4.8 — Criar `config/MasterUserSeeder.java` (`ApplicationRunner`):**
   - Ao iniciar a aplicação (após o Flyway rodar), verificar se existe algum usuário ativo com `role = 'MASTER'`.
   - Se não existir, ler `ADMIN_DEFAULT_USERNAME` e `ADMIN_DEFAULT_PASSWORD` do ambiente (nunca hardcoded no código), aplicar `passwordEncoder.encode(...)` e inserir na tabela `users`:
     - `username`: valor de `ADMIN_DEFAULT_USERNAME` (ex.: `admin`)
@@ -102,12 +104,12 @@
 
 ### Bloco C — Repositórios JDBC e Serviços Reais (`AuthService` e `AdminUserService`)
 
-- [ ] **T4.9 — Criar repositórios JDBC (`UserRepository`, `LedgerRepository`, `AuditRepository`):**
+- [x] **T4.9 — Criar repositórios JDBC (`UserRepository`, `LedgerRepository`, `AuditRepository`):**
   - `UserRepository`: métodos para `findActiveByUsernameIgnoreCase`, `findActiveById`, `existsActiveByUsernameIgnoreCase`, `findAllActiveFiltered(status, busca)`, `insert`, `updateStatusAndBalance`, `softDelete` e `closeActiveSessionByAdmin(userId, endedAt)` (para encerrar eventual sessão aberta ao remover usuário).
   - `LedgerRepository`: métodos para inserir em `hour_ledger` (`insertHourEntry`) e `block_card_ledger` (`insertBlockCardEntry`).
   - `AuditRepository`: método `insertAdminAdjustment(...)` gravando na tabela `admin_adjustments`.
 
-- [ ] **T4.10 — Implementar `service/AuthService.java` e atualizar `AuthController.java`:**
+- [x] **T4.10 — Implementar `service/AuthService.java` e atualizar `AuthController.java`:**
   - **`login(LoginRequest)`:**
     - Busca usuário com `deleted_at IS NULL` pelo `username` (trim, case-insensitive).
     - Se não encontrado, `status == 'REMOVIDO'` ou `!passwordEncoder.matches(...)`: lança exceção de credenciais inválidas (`401 Unauthorized`, mensagem `"Usuário ou senha inválidos."`) e loga `WARN`.
@@ -120,7 +122,7 @@
     - Retorna `201 Created` (`RegisterResponse`).
   - **`getCurrentUser(Long userId)`:** busca dados atualizados do usuário autenticado no SQLite para `GET /api/v1/auth/me`.
 
-- [ ] **T4.11 — Implementar `service/AdminUserService.java` e conectar endpoints de usuários em `AdminController.java`:**
+- [x] **T4.11 — Implementar `service/AdminUserService.java` e conectar endpoints de usuários em `AdminController.java`:**
   - **`listUsers(status, busca)`:** retorna lista real do SQLite (`deleted_at IS NULL`).
   - **`createUser(AdminCreateUserRequest, Long adminId)` (`@Transactional`):** cria `STUDENT` (mesma regra do auto-cadastro + `INITIAL_GRANT`) e grava `CREATE_USER` em `admin_adjustments`.
   - **`deleteUser(Long targetUserId, Long adminId)` (`@Transactional`):**
@@ -142,18 +144,18 @@
 
 ### Bloco D — Autenticação, Guarda de Rotas e Gestão Real de Usuários no Frontend
 
-- [ ] **T4.12 — Criar `src/contexts/AuthContext.tsx` e hook `useAuth`:**
+- [x] **T4.12 — Criar `src/contexts/AuthContext.tsx` e hook `useAuth`:**
   - Gerenciar estado `{ user: UserSummary | null, token: string | null, isLoading: boolean }`.
   - Persistir `token` em `localStorage` (`cuiudo_access_token`) neste estágio `BEARER` (Sprints 4–9).
   - Ao carregar a aplicação, se houver token salvo, consultar `GET /api/v1/auth/me` para validar sessão e hidratar `user`; se retornar `401`, limpar token e redirecionar para `/login`.
   - Expor `login(username, password)`, `logout()` (chama `POST /api/v1/auth/logout`, limpa estado/storage e redireciona para `/login`) e `refreshUser()`.
   - Envolver a aplicação com `<AuthProvider>` no `src/app/layout.tsx`.
 
-- [ ] **T4.13 — Atualizar `src/lib/api-client.ts` para injetar JWT Bearer e tratar `401`/`403`:**
+- [x] **T4.13 — Atualizar `src/lib/api-client.ts` para injetar JWT Bearer e tratar `401`/`403`:**
   - Ler o token armazenado e anexar `Authorization: Bearer <token>` automaticamente em todas as requisições autenticadas.
   - Em caso de resposta HTTP `401` (fora da rota `/auth/login`), limpar o token local e disparar redirecionamento para `/login`.
 
-- [ ] **T4.14 — Implementar Proteção de Rotas e Controle de Acesso no `AppHeader`:**
+- [x] **T4.14 — Implementar Proteção de Rotas e Controle de Acesso no `AppHeader`:**
   - **`src/app/(authenticated)/layout.tsx`:** enquanto `isLoading` for `true`, exibir tela/spinner de verificação de sessão; se `!user`, redirecionar imediatamente para `/login`.
   - **`src/app/(authenticated)/admin/layout.tsx`:** verificar `user?.perfil === 'MASTER'`; caso contrário (`STUDENT`), exibir toast `"Acesso restrito ao administrador."` e redirecionar para `/`.
   - **`src/components/layout/AppHeader.tsx`:**
@@ -161,7 +163,7 @@
     - Renderizar os links **`Usuários`**, **`Conteúdos`** e **`Gerenciar Horas`** **somente** quando `user.perfil === 'MASTER'` (ocultos no DOM para `STUDENT`).
     - Conectar o botão `Sair` à função real `logout()`.
 
-- [ ] **T4.15 — Conectar `/login`, `/cadastro` e `/admin/usuarios` aos endpoints reais:**
+- [x] **T4.15 — Conectar `/login`, `/cadastro` e `/admin/usuarios` aos endpoints reais:**
   - **`/login`:** usar `useAuth().login(...)`, exibir erro inline em PT-BR se `401` (`"Usuário ou senha inválidos."`) e redirecionar para `/` em caso de sucesso. Se já estiver logado, redirecionar para `/`.
   - **`/cadastro`:** enviar para `POST /api/v1/auth/register` real, exibir erro inline/toast se `409` (`"Este nome de usuário já está em uso."`) e redirecionar para `/login` após cadastro bem-sucedido.
   - **`/admin/usuarios`:**

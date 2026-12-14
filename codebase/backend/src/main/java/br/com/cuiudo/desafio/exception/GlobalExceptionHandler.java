@@ -18,6 +18,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.http.converter.HttpMessageNotReadableException;
 
 import br.com.cuiudo.desafio.dto.common.ApiErrorResponse;
+import br.com.cuiudo.desafio.exception.ApiException;
 import br.com.cuiudo.desafio.dto.common.FieldErrorDetail;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
@@ -27,6 +28,13 @@ import jakarta.validation.ConstraintViolationException;
 public class GlobalExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ApiErrorResponse> handleApiException(ApiException exception, HttpServletRequest request) {
+        LOGGER.warn("Requisição rejeitada por regra de domínio. correlationId={} erro={}",
+                correlationId(), exception.getErrorCode());
+        return response(exception.getStatus(), exception.getErrorCode(), exception.getMessage(), request, List.of());
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleMethodArgumentNotValid(

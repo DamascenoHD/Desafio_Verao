@@ -13,7 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiClient } from "@/lib/api-client";
+import { useAuth } from "@/contexts/AuthContext";
+import { useEffect } from "react";
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, "Informe seu nome de usuário."),
@@ -23,6 +24,7 @@ type LoginValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
+  const { login, user, isLoading } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [requestError, setRequestError] = useState("");
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginValues>({
@@ -30,12 +32,16 @@ export default function LoginPage() {
     defaultValues: { username: "", password: "" },
   });
 
+  useEffect(() => {
+    if (!isLoading && user) router.replace("/");
+  }, [isLoading, user, router]);
+
   async function onSubmit(values: LoginValues) {
     setRequestError("");
     try {
-      await apiClient.auth.login(values);
-      toast.success("Login realizado (modo protótipo)!");
-      router.push("/");
+      await login(values);
+      toast.success("Login realizado com sucesso!");
+      router.replace("/");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Não foi possível realizar o login.";
       setRequestError(message);
@@ -77,7 +83,6 @@ export default function LoginPage() {
 
         <div className="my-5 border-t border-slate-200" />
         <p className="text-center text-sm text-slate-600">Não tem conta? <Link href="/cadastro" className="font-semibold text-red-700 hover:text-red-800">Cadastre-se</Link></p>
-        <p className="mt-4 text-center text-xs text-slate-400">Protótipo: as credenciais são demonstrativas.</p>
       </Card>
     </main>
   );

@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Dados necessários para o cadastro mockado de um estudante.")
+@Schema(description = "Dados necessários para o cadastro persistente de um estudante.")
 public record RegisterRequest(
         @NotBlank(message = "O nome de usuário é obrigatório.")
         @Size(min = 3, max = 40, message = "O nome de usuário deve possuir entre 3 e 40 caracteres.")
@@ -18,6 +18,6 @@ public record RegisterRequest(
         String nomeExibicao,
         @NotBlank(message = "A senha é obrigatória.")
         @Size(min = 6, max = 100, message = "A senha deve possuir entre 6 e 100 caracteres.")
-        @Schema(description = "Senha do usuário (não é armazenada nesta sprint).", example = "senha123")
+        @Schema(description = "Senha do estudante; armazenada exclusivamente como hash BCrypt.", example = "senha123")
         String password) {
 }

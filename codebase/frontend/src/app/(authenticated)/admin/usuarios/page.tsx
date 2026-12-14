@@ -61,23 +61,16 @@ export default function AdminUsersPage() {
     try {
       if (dialog.kind === "new") {
         const created = await apiClient.admin.createUser({ username: newUsername.trim(), nomeExibicao: newDisplayName.trim(), password: newPassword });
-        await mutate((current) => [...(current ?? []), created], { revalidate: false });
-        toast.success("Usuário criado (modo protótipo).");
+        await mutate();
+        toast.success(`Usuário ${created.username} criado com sucesso.`);
       } else if (dialog.kind === "blocks") {
         const quantity = Number(blocksAmount);
         const response = await apiClient.admin.grantBlocks(dialog.user.id, { quantidade: quantity, motivo: reason.trim() });
-        await mutate((current) => (current ?? []).map((user) => user.id === dialog.user.id ? { ...user, bloqueios: response.bloqueiosAtuais } : user), { revalidate: false });
+        await mutate();
         toast.success(response.mensagem);
       } else {
         const response = await apiClient.admin.reactivateUser(dialog.user.id, { bloqueiosExtras: Number(extraBlocks), motivo: reason.trim() });
-        await mutate((current) => (current ?? []).map((user) => user.id === dialog.user.id ? {
-          ...user,
-          status: "ATIVO",
-          saldoMinutos: 0,
-          saldoFormatado: "0h 00min",
-          bloqueios: response.usuario.bloqueios,
-          dataEliminacao: null,
-        } : user), { revalidate: false });
+        await mutate();
         toast.success(response.mensagem);
       }
       resetDialog();
@@ -92,7 +85,7 @@ export default function AdminUsersPage() {
     if (!deleteTarget) return;
     try {
       const response = await apiClient.admin.removeUser(deleteTarget.id);
-      await mutate((current) => (current ?? []).filter((user) => user.id !== deleteTarget.id), { revalidate: false });
+      await mutate();
       toast.success(response.mensagem);
       setDeleteTarget(null);
     } catch (requestError) {
@@ -161,7 +154,7 @@ export default function AdminUsersPage() {
         <DialogContent>
           {dialog?.kind === "new" ? (
             <>
-              <DialogHeader><DialogTitle>Novo Usuário</DialogTitle><DialogDescription>Crie uma conta de estudante para o protótipo.</DialogDescription></DialogHeader>
+              <DialogHeader><DialogTitle>Novo Usuário</DialogTitle><DialogDescription>Crie uma conta persistente de estudante no Desafio Cuiudo.</DialogDescription></DialogHeader>
               <form onSubmit={handleDialogSubmit} className="space-y-4">
                 <div className="space-y-1.5"><Label htmlFor="new-username">Usuário</Label><Input id="new-username" required minLength={3} maxLength={40} pattern="[A-Za-z0-9._]+" value={newUsername} onChange={(event) => setNewUsername(event.target.value)} /></div>
                 <div className="space-y-1.5"><Label htmlFor="new-display-name">Nome de exibição</Label><Input id="new-display-name" required minLength={3} maxLength={80} value={newDisplayName} onChange={(event) => setNewDisplayName(event.target.value)} /></div>
@@ -193,7 +186,7 @@ export default function AdminUsersPage() {
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-red-700" />Remover usuário?</AlertDialogTitle><AlertDialogDescription>Tem certeza que deseja remover {deleteTarget?.nomeExibicao}? Ele perderá o acesso ao sistema. Esta é uma ação demonstrativa nesta sprint.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-red-700" />Remover usuário?</AlertDialogTitle><AlertDialogDescription>Tem certeza que deseja remover {deleteTarget?.nomeExibicao}? Ele perderá o acesso ao sistema. O histórico será preservado para auditoria.</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel className="rounded-md border border-slate-300 px-4 py-2 text-sm">Cancelar</AlertDialogCancel><AlertDialogAction onClick={handleDelete} className="rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Remover</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -16,5 +16,5 @@ public record AdminCreateUserRequest(
         @Schema(description = "Nome exibido na aplicação.", example = "Novo Aluno") String nomeExibicao,
         @NotBlank(message = "A senha é obrigatória.")
         @Size(min = 6, max = 100, message = "A senha deve possuir entre 6 e 100 caracteres.")
-        @Schema(description = "Senha (não armazenada nesta sprint).", example = "senha123") String password) {
+        @Schema(description = "Senha inicial do estudante; armazenada exclusivamente como hash BCrypt.", example = "senha123") String password) {
 }

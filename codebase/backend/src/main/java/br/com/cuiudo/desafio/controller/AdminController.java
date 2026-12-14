@@ -2,13 +2,12 @@ package br.com.cuiudo.desafio.controller;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Stream;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +32,8 @@ import br.com.cuiudo.desafio.dto.admin.RemoveHoursResponse;
 import br.com.cuiudo.desafio.dto.auth.UserSummaryResponse;
 import br.com.cuiudo.desafio.dto.common.MessageResponse;
 import br.com.cuiudo.desafio.dto.content.ContentResponse;
+import br.com.cuiudo.desafio.security.AuthenticatedUser;
+import br.com.cuiudo.desafio.service.AdminUserService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import io.swagger.v3.oas.annotations.Operation;
@@ -51,95 +52,90 @@ public class AdminController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AdminController.class);
     private static final Instant CREATED = Instant.parse("2026-12-01T12:00:00Z");
+    private final AdminUserService adminUserService;
+
+    public AdminController(AdminUserService adminUserService) {
+        this.adminUserService = adminUserService;
+    }
 
     @GetMapping("/users")
-    @Operation(summary = "Listar usuários", description = "Lista usuários fictícios, com filtros opcionais por status e texto.")
+    @Operation(summary = "Listar usuários", description = "Lista usuários persistidos no SQLite, com filtros opcionais por status e texto.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Usuários mockados retornados."),
-            @ApiResponse(responseCode = "401", description = "Usuário não autenticado no contrato futuro."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro.") })
+            @ApiResponse(responseCode = "200", description = "Usuários retornados."),
+            @ApiResponse(responseCode = "401", description = "Usuário não autenticado."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER.") })
     public ResponseEntity<List<UserSummaryResponse>> listUsers(
             @Parameter(description = "Filtro opcional de status.") @RequestParam(name = "status", required = false) String status,
             @Parameter(description = "Busca opcional por username ou nome de exibição.") @RequestParam(name = "busca", required = false) String busca) {
-        LOGGER.info("Requisição mockada de listagem administrativa de usuários recebida.");
-        Stream<UserSummaryResponse> users = Stream.of(
-                user(1L, "admin", "Administrador", "MASTER", "ATIVO", true, 0, 0, null),
-                user(2L, "guilherme", "Guilherme Ottz", "STUDENT", "ATIVO", false, 240, 2, null),
-                user(3L, "ana", "Ana Clara", "STUDENT", "ATIVO", false, 90, 1, null),
-                user(4L, "pedro", "Pedro Henrique", "STUDENT", "ELIMINADO", false, -120, 0,
-                        Instant.parse("2026-12-10T23:59:59Z")));
-        if (status != null && !status.isBlank()) {
-            users = users.filter(user -> user.status().equalsIgnoreCase(status));
-        }
-        if (busca != null && !busca.isBlank()) {
-            String term = busca.toLowerCase(Locale.ROOT);
-            users = users.filter(user -> user.username().toLowerCase(Locale.ROOT).contains(term)
-                    || user.nomeExibicao().toLowerCase(Locale.ROOT).contains(term));
-        }
-        return ResponseEntity.ok(users.toList());
+        LOGGER.info("Listagem de usuários reais solicitada.");
+        return ResponseEntity.ok(adminUserService.listUsers(status, busca));
     }
 
     @PostMapping("/users")
-    @Operation(summary = "Criar usuário", description = "Retorna um estudante fictício criado pelo administrador.")
+    @Operation(summary = "Criar usuário", description = "Cria um estudante no SQLite, com senha BCrypt e bloqueio inicial.")
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Usuário mockado criado."),
+            @ApiResponse(responseCode = "201", description = "Usuário criado."),
             @ApiResponse(responseCode = "400", description = "Dados de cadastro inválidos."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro."),
-            @ApiResponse(responseCode = "409", description = "Username duplicado no contrato futuro.") })
-    public ResponseEntity<UserSummaryResponse> createUser(@Valid @RequestBody AdminCreateUserRequest request) {
-        LOGGER.info("Requisição mockada de criação administrativa de usuário recebida. username={}", request.username());
-        return ResponseEntity.status(HttpStatus.CREATED).body(user(15L, request.username(), request.nomeExibicao(),
-                "STUDENT", "ATIVO", false, 0, 1, null));
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER."),
+            @ApiResponse(responseCode = "409", description = "Username duplicado.") })
+    public ResponseEntity<UserSummaryResponse> createUser(
+            @Valid @RequestBody AdminCreateUserRequest request,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        LOGGER.info("Criação administrativa de usuário solicitada. username={}", request.username());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(adminUserService.createUser(request, admin.id()));
     }
 
     @DeleteMapping("/users/{userId}")
-    @Operation(summary = "Remover usuário", description = "Simula a remoção lógica de um usuário.")
+    @Operation(summary = "Remover usuário", description = "Realiza soft delete, preservando o histórico e encerrando eventual sessão em andamento.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Usuário removido."),
-            @ApiResponse(responseCode = "400", description = "Operação inválida no contrato futuro."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro."),
-            @ApiResponse(responseCode = "404", description = "Usuário não encontrado no contrato futuro.") })
-    public ResponseEntity<MessageResponse> deleteUser(@PathVariable("userId") long userId) {
-        LOGGER.info("Requisição mockada de remoção de usuário recebida. userId={}", userId);
-        return ResponseEntity.ok(new MessageResponse("Usuário removido com sucesso."));
+            @ApiResponse(responseCode = "400", description = "O administrador não pode remover a própria conta."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER."),
+            @ApiResponse(responseCode = "404", description = "Usuário não encontrado.") })
+    public ResponseEntity<MessageResponse> deleteUser(
+            @PathVariable("userId") long userId,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        LOGGER.info("Remoção administrativa solicitada. targetUserId={} adminId={}", userId, admin.id());
+        return ResponseEntity.ok(adminUserService.deleteUser(userId, admin.id()));
     }
 
     @PostMapping("/users/{userId}/reactivate")
-    @Operation(summary = "Reativar usuário", description = "Simula a reativação de um estudante eliminado.")
+    @Operation(summary = "Reativar usuário", description = "Reativa usuário eliminado, zera saldo negativo e reinicia as datas do desafio.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Usuário reativado."),
-            @ApiResponse(responseCode = "400", description = "Dados de reativação inválidos."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro."),
-            @ApiResponse(responseCode = "404", description = "Usuário não encontrado no contrato futuro."),
-            @ApiResponse(responseCode = "409", description = "Usuário não está eliminado no contrato futuro.") })
-    public ResponseEntity<ReactivateUserResponse> reactivateUser(@PathVariable("userId") long userId,
-            @Valid @RequestBody ReactivateUserRequest request) {
-        LOGGER.info("Requisição mockada de reativação recebida. userId={}", userId);
-        int extraBlocks = request.bloqueiosExtras() == null ? 0 : request.bloqueiosExtras();
-        UserSummaryResponse reactivated = user(userId, "usuario" + userId, "Usuário Reativado", "STUDENT",
-                "ATIVO", false, 0, 1 + extraBlocks, null);
-        return ResponseEntity.ok(new ReactivateUserResponse("Usuário reativado com sucesso.", reactivated));
+            @ApiResponse(responseCode = "400", description = "Usuário não está eliminado ou dados inválidos."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER."),
+            @ApiResponse(responseCode = "404", description = "Usuário não encontrado.") })
+    public ResponseEntity<ReactivateUserResponse> reactivateUser(
+            @PathVariable("userId") long userId,
+            @Valid @RequestBody ReactivateUserRequest request,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        LOGGER.info("Reativação administrativa solicitada. targetUserId={} adminId={}", userId, admin.id());
+        return ResponseEntity.ok(adminUserService.reactivateUser(userId, request, admin.id()));
     }
 
     @PostMapping("/users/{userId}/blocks")
-    @Operation(summary = "Conceder bloqueios", description = "Simula a concessão de cartas de bloqueio a um usuário.")
+    @Operation(summary = "Conceder bloqueios", description = "Concede cartas de bloqueio e registra os lançamentos e a auditoria no SQLite.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Bloqueios concedidos."),
-            @ApiResponse(responseCode = "400", description = "Quantidade ou motivo inválido."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro."),
-            @ApiResponse(responseCode = "404", description = "Usuário não encontrado no contrato futuro.") })
-    public ResponseEntity<GrantBlocksResponse> grantBlocks(@PathVariable("userId") long userId,
-            @Valid @RequestBody GrantBlocksRequest request) {
-        LOGGER.info("Requisição mockada de concessão de bloqueios recebida. userId={} quantidade={}",
+            @ApiResponse(responseCode = "400", description = "Quantidade inválida ou usuário isento."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER."),
+            @ApiResponse(responseCode = "404", description = "Usuário não encontrado.") })
+    public ResponseEntity<GrantBlocksResponse> grantBlocks(
+            @PathVariable("userId") long userId,
+            @Valid @RequestBody GrantBlocksRequest request,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        LOGGER.info("Concessão administrativa de bloqueios solicitada. targetUserId={} quantidade={}",
                 userId, request.quantidade());
-        return ResponseEntity.ok(new GrantBlocksResponse("Bloqueios concedidos com sucesso.", 2 + request.quantidade()));
+        return ResponseEntity.ok(adminUserService.grantBlockCards(userId, request, admin.id()));
     }
 
     @GetMapping("/contents")
     @Operation(summary = "Listar todos os conteúdos", description = "Lista conteúdos ativos e um conteúdo removido de demonstração.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Conteúdos administrativos retornados."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro.") })
+            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER.") })
     public ResponseEntity<List<ContentResponse>> listAllContents() {
         LOGGER.info("Requisição mockada de listagem administrativa de conteúdos recebida.");
         return ResponseEntity.ok(List.of(
@@ -156,8 +152,8 @@ public class AdminController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Conteúdo mockado criado."),
             @ApiResponse(responseCode = "400", description = "Nome do conteúdo inválido."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro."),
-            @ApiResponse(responseCode = "409", description = "Nome duplicado no contrato futuro.") })
+            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER."),
+            @ApiResponse(responseCode = "409", description = "Nome duplicado no contrato de conteúdo.") })
     public ResponseEntity<ContentResponse> createContent(@Valid @RequestBody CreateContentRequest request) {
         LOGGER.info("Requisição mockada de criação de conteúdo recebida. nome={}", request.nome());
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -168,7 +164,7 @@ public class AdminController {
     @Operation(summary = "Remover conteúdo", description = "Simula a remoção lógica de um conteúdo.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Conteúdo removido."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER."),
             @ApiResponse(responseCode = "404", description = "Conteúdo não encontrado no contrato futuro.") })
     public ResponseEntity<MessageResponse> deleteContent(@PathVariable("contentId") long contentId) {
         LOGGER.info("Requisição mockada de remoção de conteúdo recebida. contentId={}", contentId);
@@ -179,7 +175,7 @@ public class AdminController {
     @Operation(summary = "Listar sessões", description = "Lista uma sessão em andamento e duas sessões finalizadas de demonstração.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Sessões mockadas retornadas."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro.") })
+            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER.") })
     public ResponseEntity<List<AdminSessionResponse>> listSessions(
             @Parameter(description = "Filtro opcional pelo identificador do usuário.") @RequestParam(name = "userId", required = false) Long userId,
             @Parameter(description = "Página, iniciando em zero.") @RequestParam(name = "page", required = false) @Min(value = 0, message = "A página não pode ser negativa.") Integer page,
@@ -209,7 +205,7 @@ public class AdminController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Sessão encerrada de forma demonstrativa."),
             @ApiResponse(responseCode = "400", description = "Minutos mantidos ou motivo inválido."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER."),
             @ApiResponse(responseCode = "404", description = "Sessão não encontrada no contrato futuro."),
             @ApiResponse(responseCode = "409", description = "Sessão não está em andamento no contrato futuro.") })
     public ResponseEntity<MessageResponse> forceStop(@PathVariable("sessionId") long sessionId,
@@ -224,7 +220,7 @@ public class AdminController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Horas removidas de forma demonstrativa."),
             @ApiResponse(responseCode = "400", description = "Quantidade ou motivo inválido."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER."),
             @ApiResponse(responseCode = "404", description = "Sessão não encontrada no contrato futuro.") })
     public ResponseEntity<RemoveHoursResponse> removeHours(@PathVariable("sessionId") long sessionId,
             @Valid @RequestBody RemoveHoursRequest request) {
@@ -237,7 +233,7 @@ public class AdminController {
     @Operation(summary = "Consultar auditoria", description = "Retorna registros fictícios da trilha de auditoria administrativa.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Registros mockados de auditoria retornados."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER no contrato futuro.") })
+            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER.") })
     public ResponseEntity<List<AuditLogResponse>> auditLogs(
             @Parameter(description = "Página, iniciando em zero.") @RequestParam(name = "page", required = false) @Min(value = 0, message = "A página não pode ser negativa.") Integer page,
             @Parameter(description = "Quantidade de itens por página.") @RequestParam(name = "size", required = false) @Min(value = 1, message = "O tamanho da página deve ser maior que zero.") Integer size) {
@@ -254,10 +250,4 @@ public class AdminController {
         return ResponseEntity.ok(logs.subList(from, to));
     }
 
-    private UserSummaryResponse user(long id, String username, String name, String profile, String status,
-            boolean exempt, int balance, int blocks, Instant eliminatedAt) {
-        String formatted = String.format("%dh %02dmin", balance / 60, Math.abs(balance % 60));
-        return new UserSummaryResponse(id, username, name, profile, status, exempt,
-                balance, formatted, blocks, eliminatedAt);
-    }
 }

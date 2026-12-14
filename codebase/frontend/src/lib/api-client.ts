@@ -50,6 +50,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
     headers.set("Content-Type", "application/json");
     headers.set("X-Requested-With", "CuiudoWeb");
+    const storedToken = typeof window !== "undefined"
+      ? window.localStorage.getItem("cuiudo_access_token")
+      : null;
+    if (storedToken && path !== "/auth/login") {
+      headers.set("Authorization", `Bearer ${storedToken}`);
+    }
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers,
@@ -62,6 +68,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/auth/login" && typeof window !== "undefined") {
+      window.localStorage.removeItem("cuiudo_access_token");
+      if (window.location.pathname !== "/login") {
+        window.location.assign("/login");
+      }
+    }
     let payload: Partial<ApiErrorResponse> = {};
     try {
       payload = (await response.json()) as Partial<ApiErrorResponse>;

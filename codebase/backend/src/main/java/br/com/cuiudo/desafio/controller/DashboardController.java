@@ -47,7 +47,7 @@ public class DashboardController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Dashboard mockado retornado."),
             @ApiResponse(responseCode = "400", description = "Ano ou mês fora do intervalo permitido."),
-            @ApiResponse(responseCode = "401", description = "Usuário não autenticado no contrato futuro.") })
+            @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado.") })
     public ResponseEntity<DashboardResponse> dashboard(
             @Parameter(description = "Ano do calendário (2020 a 2100).")
             @RequestParam(name = "ano", required = false) @Min(value = 2020, message = "O ano deve ser igual ou posterior a 2020.")

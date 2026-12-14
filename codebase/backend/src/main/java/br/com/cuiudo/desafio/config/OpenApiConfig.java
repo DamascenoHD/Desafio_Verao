@@ -20,11 +20,11 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("API Desafio Cuiudo — BFF")
                         .version("0.1.2")
-                        .description("API BFF do Desafio Cuiudo. Nesta fase, todos os endpoints de domínio "
-                                + "retornam dados mockados para validação dos contratos; não há autenticação real "
-                                + "nem persistência das operações de negócio."))
+                        .description("API BFF do Desafio Cuiudo. Autenticação JWT, cadastro e gestão de usuários "
+                                + "são reais e persistidos em SQLite nesta fase. Dashboard, conteúdos, sessões "
+                                + "e demais operações administrativas continuam retornando dados mockados."))
                 .tags(List.of(
-                        new Tag().name("Autenticação").description("Endpoints mockados de login, cadastro e usuário atual."),
+                        new Tag().name("Autenticação").description("Login, cadastro, logout e consulta do usuário autenticado com JWT e SQLite."),
                         new Tag().name("Dashboard e Conteúdos").description("Dados agregados da Home e catálogo de conteúdos."),
                         new Tag().name("Sessões de Estudo").description("Contratos mockados para iniciar, finalizar e confirmar sessões."),
                         new Tag().name("Administração").description("Operações demonstrativas de gestão do desafio."),
@@ -34,11 +34,11 @@ public class OpenApiConfig {
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
                                 .bearerFormat("JWT")
-                                .description("Esquema visual Bearer JWT. A validação real será implementada em sprint futura."))
+                                .description("Token JWT Bearer assinado e validado pelo backend; obrigatório nas rotas protegidas."))
                         .addSecuritySchemes("internalJobToken", new SecurityScheme()
                                 .type(SecurityScheme.Type.APIKEY)
                                 .in(SecurityScheme.In.HEADER)
                                 .name("X-Internal-Job-Token")
-                                .description("Token de job interno. A validação real será implementada em sprint futura.")));
+                                .description("Token compartilhado obrigatório no header X-Internal-Job-Token para rotas de jobs internos.")));
     }
 }

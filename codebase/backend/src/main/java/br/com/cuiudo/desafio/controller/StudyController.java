@@ -37,8 +37,8 @@ public class StudyController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Sessão mockada iniciada."),
             @ApiResponse(responseCode = "400", description = "Identificador do conteúdo inválido."),
-            @ApiResponse(responseCode = "401", description = "Usuário não autenticado no contrato futuro."),
-            @ApiResponse(responseCode = "403", description = "Usuário sem permissão no contrato futuro."),
+            @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado."),
+            @ApiResponse(responseCode = "403", description = "Usuário sem permissão para a operação solicitada."),
             @ApiResponse(responseCode = "404", description = "Conteúdo inexistente no contrato futuro."),
             @ApiResponse(responseCode = "409", description = "Já existe sessão ativa no contrato futuro.") })
     public ResponseEntity<StartStudyResponse> start(@Valid @RequestBody StartStudyRequest request) {
@@ -55,7 +55,7 @@ public class StudyController {
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Resumo de sessão finalizada retornado."),
-            @ApiResponse(responseCode = "401", description = "Usuário não autenticado no contrato futuro."),
+            @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado."),
             @ApiResponse(responseCode = "404", description = "Sessão ativa não encontrada no contrato futuro."),
             @ApiResponse(responseCode = "409", description = "Conflito de estado no contrato futuro.") })
     public ResponseEntity<StopStudyResponse> stop() {
@@ -69,7 +69,7 @@ public class StudyController {
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Notificação confirmada."),
-            @ApiResponse(responseCode = "403", description = "Usuário sem acesso à sessão no contrato futuro."),
+            @ApiResponse(responseCode = "403", description = "Usuário sem acesso à sessão solicitada."),
             @ApiResponse(responseCode = "404", description = "Sessão não encontrada no contrato futuro.") })
     public ResponseEntity<MessageResponse> acknowledgeTimeout(@PathVariable("sessionId") long sessionId) {
         LOGGER.info("Requisição mockada de confirmação de timeout recebida. sessionId={}", sessionId);

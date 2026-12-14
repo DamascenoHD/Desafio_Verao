@@ -29,7 +29,7 @@ public class ContentController {
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Conteúdos ativos retornados."),
-            @ApiResponse(responseCode = "401", description = "Usuário não autenticado no contrato futuro.") })
+            @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado.") })
     public ResponseEntity<List<ContentResponse>> listContents() {
         LOGGER.info("Requisição mockada de listagem de conteúdos recebida.");
         Instant created = Instant.parse("2026-12-01T12:00:00Z");
