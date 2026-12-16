@@ -33,6 +33,7 @@ import br.com.cuiudo.desafio.dto.auth.UserSummaryResponse;
 import br.com.cuiudo.desafio.dto.common.MessageResponse;
 import br.com.cuiudo.desafio.dto.content.ContentResponse;
 import br.com.cuiudo.desafio.security.AuthenticatedUser;
+import br.com.cuiudo.desafio.service.AdminContentService;
 import br.com.cuiudo.desafio.service.AdminUserService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -51,11 +52,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class AdminController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AdminController.class);
-    private static final Instant CREATED = Instant.parse("2026-12-01T12:00:00Z");
     private final AdminUserService adminUserService;
+    private final AdminContentService adminContentService;
 
-    public AdminController(AdminUserService adminUserService) {
+    public AdminController(AdminUserService adminUserService, AdminContentService adminContentService) {
         this.adminUserService = adminUserService;
+        this.adminContentService = adminContentService;
     }
 
     @GetMapping("/users")
@@ -132,43 +134,40 @@ public class AdminController {
     }
 
     @GetMapping("/contents")
-    @Operation(summary = "Listar todos os conteúdos", description = "Lista conteúdos ativos e um conteúdo removido de demonstração.")
+    @Operation(summary = "Listar todos os conteúdos", description = "Lista os conteúdos persistidos no SQLite, ativos e removidos, com ativos primeiro.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Conteúdos administrativos retornados."),
+            @ApiResponse(responseCode = "200", description = "Conteúdos retornados."),
             @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER.") })
-    public ResponseEntity<List<ContentResponse>> listAllContents() {
-        LOGGER.info("Requisição mockada de listagem administrativa de conteúdos recebida.");
-        return ResponseEntity.ok(List.of(
-                new ContentResponse(1L, "AOC", true, CREATED),
-                new ContentResponse(2L, "ASDL", true, CREATED),
-                new ContentResponse(3L, "ALC", true, CREATED),
-                new ContentResponse(4L, "Cálculo I", true, CREATED),
-                new ContentResponse(5L, "Engenharia de Software", true, CREATED),
-                new ContentResponse(6L, "Banco de Dados I", false, CREATED)));
+    public ResponseEntity<List<ContentResponse>> listAllContents(
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        LOGGER.info("Listagem administrativa de conteúdos solicitada. adminId={}", admin.id());
+        return ResponseEntity.ok(adminContentService.listAllContents());
     }
 
     @PostMapping("/contents")
-    @Operation(summary = "Criar conteúdo", description = "Retorna um conteúdo fictício criado pelo administrador.")
+    @Operation(summary = "Criar conteúdo", description = "Adiciona um conteúdo ativo ao catálogo e registra a ação administrativa.")
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Conteúdo mockado criado."),
+            @ApiResponse(responseCode = "201", description = "Conteúdo criado."),
             @ApiResponse(responseCode = "400", description = "Nome do conteúdo inválido."),
             @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER."),
-            @ApiResponse(responseCode = "409", description = "Nome duplicado no contrato de conteúdo.") })
-    public ResponseEntity<ContentResponse> createContent(@Valid @RequestBody CreateContentRequest request) {
-        LOGGER.info("Requisição mockada de criação de conteúdo recebida. nome={}", request.nome());
+            @ApiResponse(responseCode = "409", description = "Já existe um conteúdo ativo com este nome.") })
+    public ResponseEntity<ContentResponse> createContent(
+            @Valid @RequestBody CreateContentRequest request,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new ContentResponse(10L, request.nome(), true, Instant.now()));
+                .body(adminContentService.createContent(request, admin.id()));
     }
 
     @DeleteMapping("/contents/{contentId}")
-    @Operation(summary = "Remover conteúdo", description = "Simula a remoção lógica de um conteúdo.")
+    @Operation(summary = "Remover conteúdo", description = "Desativa logicamente um conteúdo e preserva sessões e horas históricas.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Conteúdo removido."),
             @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER."),
-            @ApiResponse(responseCode = "404", description = "Conteúdo não encontrado no contrato futuro.") })
-    public ResponseEntity<MessageResponse> deleteContent(@PathVariable("contentId") long contentId) {
-        LOGGER.info("Requisição mockada de remoção de conteúdo recebida. contentId={}", contentId);
-        return ResponseEntity.ok(new MessageResponse("Conteúdo removido com sucesso."));
+            @ApiResponse(responseCode = "404", description = "Conteúdo não encontrado ou já removido.") })
+    public ResponseEntity<MessageResponse> deleteContent(
+            @PathVariable("contentId") long contentId,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        return ResponseEntity.ok(adminContentService.deleteContent(contentId, admin.id()));
     }
 
     @GetMapping("/sessions")

@@ -106,6 +106,8 @@ public class StudyService {
                         "Você não possui nenhuma sessão de estudo em andamento."));
         UserAccount user = userRepository.findActiveById(userId)
                 .orElseThrow(() -> new DomainNotFoundException("Usuário não encontrado."));
+        var content = contentRepository.findById(session.contentId())
+                .orElseThrow(() -> new DomainNotFoundException("Conteúdo da sessão não encontrado."));
 
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS);
         Instant sessionLimit = session.startedAt().plus(MAX_SESSION_MINUTES, ChronoUnit.MINUTES);
@@ -134,7 +136,7 @@ public class StudyService {
                     runningBalance,
                     session.id(),
                     null,
-                    "Estudo de " + session.contentName() + " (" + delta + " min)",
+                    "Estudo de " + content.name() + " (" + delta + " min)",
                     nowIso);
         }
 

@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import br.com.cuiudo.desafio.security.InternalJobTokenFilter;
 import br.com.cuiudo.desafio.security.JwtAuthenticationFilter;
+import br.com.cuiudo.desafio.service.AdminContentService;
 import br.com.cuiudo.desafio.service.AdminUserService;
 import br.com.cuiudo.desafio.service.AuthService;
 import br.com.cuiudo.desafio.service.DashboardService;
@@ -50,6 +51,9 @@ class BffControllersContractTest {
 
     @MockBean
     private AdminUserService adminUserService;
+
+    @MockBean
+    private AdminContentService adminContentService;
 
     // Os filtros são mockados para evitar carregar repositórios/segredos na fatia MVC.
     @MockBean

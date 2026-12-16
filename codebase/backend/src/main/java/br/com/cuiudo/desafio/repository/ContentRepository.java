@@ -39,6 +39,48 @@ public class ContentRepository {
                 """, rowMapper, id).stream().findFirst();
     }
 
+    public List<StudyContent> findAllOrdered() {
+        return jdbcTemplate.query("""
+                SELECT id, name, is_active, created_by_user_id, created_at, deleted_at
+                  FROM contents
+                 ORDER BY is_active DESC, name COLLATE NOCASE ASC
+                """, rowMapper);
+    }
+
+    public Optional<StudyContent> findById(Long id) {
+        return jdbcTemplate.query("""
+                SELECT id, name, is_active, created_by_user_id, created_at, deleted_at
+                  FROM contents
+                 WHERE id = ?
+                 LIMIT 1
+                """, rowMapper, id).stream().findFirst();
+    }
+
+    public boolean existsActiveByNameIgnoreCase(String normalizedName) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                  FROM contents
+                 WHERE is_active = 1 AND name = ? COLLATE NOCASE
+                """, Integer.class, normalizedName);
+        return count != null && count > 0;
+    }
+
+    public Long insertReturningId(String name, Long createdByUserId, String createdAtIso) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO contents (name, is_active, created_by_user_id, created_at, deleted_at)
+                VALUES (?, 1, ?, ?, NULL)
+                RETURNING id
+                """, Long.class, name, createdByUserId, createdAtIso);
+    }
+
+    public int softDelete(Long id, String deletedAtIso) {
+        return jdbcTemplate.update("""
+                UPDATE contents
+                   SET is_active = 0, deleted_at = ?
+                 WHERE id = ? AND is_active = 1
+                """, deletedAtIso, id);
+    }
+
     public int countAll() {
         Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM contents", Integer.class);
         return count == null ? 0 : count;

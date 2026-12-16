@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Clock3, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -18,12 +18,27 @@ interface StartStudyModalProps {
 export function StartStudyModal({ open, onOpenChange, onRefreshDashboard }: StartStudyModalProps) {
   const [selectedContentId, setSelectedContentId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
+  const [refreshingOnOpen, setRefreshingOnOpen] = useState(false);
   const { data, error, isLoading, mutate: refreshContents } = useSWR<ContentItem[]>(
     open ? "study-contents" : null,
     () => apiClient.contents.list(),
     { revalidateOnMount: true },
   );
   const contents = (data ?? []).filter((item) => item.ativo);
+
+  useEffect(() => {
+    if (!open) return;
+    let isCurrentOpen = true;
+    setRefreshingOnOpen(true);
+    void refreshContents()
+      .catch(() => undefined)
+      .finally(() => {
+        if (isCurrentOpen) setRefreshingOnOpen(false);
+      });
+    return () => {
+      isCurrentOpen = false;
+    };
+  }, [open, refreshContents]);
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen && !submitting) {
@@ -63,7 +78,7 @@ export function StartStudyModal({ open, onOpenChange, onRefreshDashboard }: Star
           <DialogDescription>Selecione o conteúdo que você irá estudar agora.</DialogDescription>
         </DialogHeader>
 
-        {isLoading ? (
+        {isLoading || refreshingOnOpen ? (
           <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500"><LoaderCircle className="h-4 w-4 animate-spin" />Carregando conteúdos...</div>
         ) : error ? (
           <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
