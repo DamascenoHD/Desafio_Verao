@@ -20,6 +20,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class HealthControllerTest {
 
+    private static final String JWT_SECRET =
+            "c3ByaW50NC1sb2NhbC1kZXZlbG9wbWVudC1zZWNyZXQtMzItYnl0ZXM=";
     private static final Path TEST_DATABASE = createTemporaryDatabasePath();
 
     @Autowired
@@ -28,6 +30,10 @@ class HealthControllerTest {
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + TEST_DATABASE);
+        registry.add("JWT_SECRET", () -> JWT_SECRET);
+        registry.add("ADMIN_DEFAULT_USERNAME", () -> "health-test-admin");
+        registry.add("ADMIN_DEFAULT_PASSWORD", () -> "health-test-password");
+        registry.add("INTERNAL_SCHEDULER_TOKEN", () -> "health-test-internal-token-123456");
     }
 
     @Test

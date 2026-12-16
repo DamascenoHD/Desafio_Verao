@@ -1,12 +1,10 @@
 package br.com.cuiudo.desafio.controller;
 
-import java.time.Instant;
-import java.util.Map;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,6 +15,8 @@ import br.com.cuiudo.desafio.dto.common.MessageResponse;
 import br.com.cuiudo.desafio.dto.study.StartStudyRequest;
 import br.com.cuiudo.desafio.dto.study.StartStudyResponse;
 import br.com.cuiudo.desafio.dto.study.StopStudyResponse;
+import br.com.cuiudo.desafio.security.AuthenticatedUser;
+import br.com.cuiudo.desafio.service.StudyService;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -30,54 +30,52 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class StudyController {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(StudyController.class);
+    private final StudyService studyService;
+
+    public StudyController(StudyService studyService) {
+        this.studyService = studyService;
+    }
 
     @PostMapping("/start")
-    @Operation(summary = "Iniciar estudo", description = "Cria uma sessão demonstrativa para o conteúdo informado.")
+    @Operation(summary = "Iniciar estudo", description = "Inicia uma sessão real de estudo para o conteúdo ativo selecionado.")
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Sessão mockada iniciada."),
+            @ApiResponse(responseCode = "201", description = "Sessão de estudo iniciada."),
             @ApiResponse(responseCode = "400", description = "Identificador do conteúdo inválido."),
             @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado."),
-            @ApiResponse(responseCode = "403", description = "Usuário sem permissão para a operação solicitada."),
-            @ApiResponse(responseCode = "404", description = "Conteúdo inexistente no contrato futuro."),
-            @ApiResponse(responseCode = "409", description = "Já existe sessão ativa no contrato futuro.") })
-    public ResponseEntity<StartStudyResponse> start(@Valid @RequestBody StartStudyRequest request) {
-        LOGGER.info("Requisição mockada para iniciar estudo recebida. contentId={}", request.contentId());
-        Instant started = Instant.now();
-        long contentId = request.contentId().longValue();
-        String contentName = contentName(contentId);
-        return ResponseEntity.status(HttpStatus.CREATED).body(new StartStudyResponse(
-                46L, contentId, contentName, started, started.plusSeconds(2L * 60L * 60L)));
+            @ApiResponse(responseCode = "403", description = "Usuário eliminado ou sem permissão para iniciar estudo."),
+            @ApiResponse(responseCode = "404", description = "Conteúdo inexistente ou inativo."),
+            @ApiResponse(responseCode = "409", description = "Já existe sessão ativa para o usuário.") })
+    public ResponseEntity<StartStudyResponse> start(
+            @Valid @RequestBody StartStudyRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        StartStudyResponse response = studyService.startStudy(user.id(), request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PostMapping("/stop")
-    @Operation(summary = "Finalizar estudo", description = "Retorna um resumo fictício do encerramento manual da sessão ativa.")
+    @Operation(summary = "Finalizar estudo", description = "Finaliza manualmente a sessão ativa, credita os minutos e registra as fatias diárias no SQLite.")
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Resumo de sessão finalizada retornado."),
+            @ApiResponse(responseCode = "200", description = "Sessão finalizada e minutos creditados."),
             @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado."),
-            @ApiResponse(responseCode = "404", description = "Sessão ativa não encontrada no contrato futuro."),
-            @ApiResponse(responseCode = "409", description = "Conflito de estado no contrato futuro.") })
-    public ResponseEntity<StopStudyResponse> stop() {
-        LOGGER.info("Requisição mockada para finalizar estudo recebida.");
-        return ResponseEntity.ok(new StopStudyResponse(46L, "FINALIZADA_MANUAL", 45, 285,
-                "Estudo finalizado! 0h 45min adicionados ao seu banco."));
+            @ApiResponse(responseCode = "404", description = "Nenhuma sessão ativa encontrada."),
+            @ApiResponse(responseCode = "409", description = "A sessão foi finalizada por outra operação.") })
+    public ResponseEntity<StopStudyResponse> stop(@AuthenticationPrincipal AuthenticatedUser user) {
+        StopStudyResponse response = studyService.stopStudy(user.id());
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{sessionId}/ack-timeout")
-    @Operation(summary = "Confirmar aviso de timeout", description = "Confirma de forma demonstrativa que o aviso de limite foi exibido.")
+    @Operation(summary = "Confirmar aviso de timeout", description = "Endpoint reservado para a confirmação do aviso automático da Sprint 7; nesta sprint permanece sem efeito.")
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Notificação confirmada."),
-            @ApiResponse(responseCode = "403", description = "Usuário sem acesso à sessão solicitada."),
-            @ApiResponse(responseCode = "404", description = "Sessão não encontrada no contrato futuro.") })
-    public ResponseEntity<MessageResponse> acknowledgeTimeout(@PathVariable("sessionId") long sessionId) {
-        LOGGER.info("Requisição mockada de confirmação de timeout recebida. sessionId={}", sessionId);
-        return ResponseEntity.ok(new MessageResponse("Notificação confirmada."));
-    }
-
-    private String contentName(long contentId) {
-        return Map.of(1L, "AOC", 2L, "ASDL", 3L, "ALC", 4L, "Cálculo I",
-                5L, "Engenharia de Software").getOrDefault(contentId, "Conteúdo mockado");
+            @ApiResponse(responseCode = "200", description = "Notificação recebida; processamento será implementado na Sprint 7."),
+            @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado.") })
+    public ResponseEntity<MessageResponse> acknowledgeTimeout(
+            @PathVariable("sessionId") long sessionId,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        LOGGER.info("Confirmação de timeout recebida e reservada à Sprint 7. userId={} sessionId={}", user.id(), sessionId);
+        return ResponseEntity.ok(new MessageResponse("Confirmação recebida. O aviso automático será habilitado em uma sprint futura."));
     }
 }

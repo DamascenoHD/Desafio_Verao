@@ -1,0 +1,24 @@
+PATCH — BffControllersContractTest
+
+Motivo:
+O teste de validação de cadastro enviava três campos inválidos ao mesmo tempo:
+username curto, nome de exibição vazio e senha menor que 6 caracteres.
+O Spring retornava a violação da senha antes da violação esperada do username.
+
+Correção:
+O fixture agora mantém nomeExibicao e password válidos e deixa somente username
+inválido. Isso faz o teste verificar isoladamente a mensagem de tamanho do username.
+
+Aplicação:
+Extraia este ZIP na raiz do repositório Desafio_Verao, substituindo o arquivo indicado.
+
+Validação:
+Na pasta codebase/backend, execute:
+
+  APP_LOGS_DIR="$PWD/target/test-logs" ./mvnw -Dtest=BffControllersContractTest test
+
+Depois execute a suíte completa:
+
+  APP_LOGS_DIR="$PWD/target/test-logs" ./mvnw test
+
+Não altera versão, não cria commit/tag e não faz push.

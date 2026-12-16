@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +13,7 @@ import br.com.cuiudo.desafio.repository.UserRepository;
 import br.com.cuiudo.desafio.service.ChallengeDateUtils;
 
 @Component
+@Order(1)
 public class MasterUserSeeder implements ApplicationRunner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MasterUserSeeder.class);

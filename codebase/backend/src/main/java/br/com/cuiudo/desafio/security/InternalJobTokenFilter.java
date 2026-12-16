@@ -36,8 +36,12 @@ public class InternalJobTokenFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+        String requestUri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        String path = requestUri.substring(contextPath.length());
+
         return "OPTIONS".equalsIgnoreCase(request.getMethod())
-                || !request.getServletPath().startsWith("/api/v1/internal/");
+                || !path.startsWith("/api/v1/internal/");
     }
 
     @Override

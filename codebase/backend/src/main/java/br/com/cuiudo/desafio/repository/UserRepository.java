@@ -49,6 +49,18 @@ public class UserRepository {
         return exists != null && exists == 1;
     }
 
+    public Optional<Long> findFirstActiveMasterId() {
+        return jdbcTemplate.query(
+                "SELECT id FROM users WHERE role = 'MASTER' AND status = 'ATIVO' AND deleted_at IS NULL ORDER BY id LIMIT 1",
+                (rs, rowNumber) -> rs.getLong("id")).stream().findFirst();
+    }
+
+    public int updateBalanceMinutes(Long userId, int balanceMinutes, String updatedAt) {
+        return jdbcTemplate.update(
+                "UPDATE users SET balance_minutes = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+                balanceMinutes, updatedAt, userId);
+    }
+
     public List<UserAccount> findAllActiveFiltered(String status, String search) {
         StringBuilder sql = new StringBuilder(
                 "SELECT * FROM users WHERE deleted_at IS NULL AND status <> 'REMOVIDO'");

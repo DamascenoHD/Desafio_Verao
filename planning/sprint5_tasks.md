@@ -31,7 +31,7 @@
 
 ### Bloco A — Catálogo Inicial de Conteúdos e Exceções de Domínio
 
-- [ ] **T5.1 — Criar exceções de domínio e mapeá-las no `GlobalExceptionHandler`:**
+- [x] **T5.1 — Criar exceções de domínio e mapeá-las no `GlobalExceptionHandler`:**
   - Criar sob `br.com.cuiudo.desafio.exception`:
     - `DomainNotFoundException` $\rightarrow$ HTTP `404` (`RECURSO_NAO_ENCONTRADO`).
     - `DomainConflictException` $\rightarrow$ HTTP `409` (`CONFLITO_REGRA_NEGOCIO`).
@@ -39,7 +39,7 @@
     - `DomainBadRequestException` $\rightarrow$ HTTP `400` (`REGRA_NEGOCIO_INVALIDA`).
   - Garantir que todas retornam o payload padronizado `ApiErrorResponse` em PT-BR com log `WARN` e `correlationId`.
 
-- [ ] **T5.2 — Criar `ContentRepository`, `DefaultContentSeeder` e conectar `GET /api/v1/contents`:**
+- [x] **T5.2 — Criar `ContentRepository`, `DefaultContentSeeder` e conectar `GET /api/v1/contents`:**
   - `repository/ContentRepository.java` (JDBC):
     - `findAllActive()`: `SELECT id, name, is_active, created_at FROM contents WHERE is_active = 1 ORDER BY name ASC`.
     - `findActiveById(Long id)`: busca conteúdo com `is_active = 1`.
@@ -55,7 +55,7 @@
 
 ### Bloco B — Algoritmo Determinístico de Fatiamento e Repositórios de Estudo / Dashboard
 
-- [ ] **T5.3 — Criar `service/StudySliceCalculator.java` (Divisão Determinística na Virada do Dia):**
+- [x] **T5.3 — Criar `service/StudySliceCalculator.java` (Divisão Determinística na Virada do Dia):**
   - Implementar exatamente a fórmula definida em `business-rules-details.md` Seção 3.4:
     - $\text{cumMinutes}(t) = \min\left(120,\ \left\lfloor \frac{\text{secondsBetween}(\text{started\_at}, t)}{60} \right\rfloor\right)$
   - Criar método puro:
@@ -70,7 +70,7 @@
       2. Parte 2 (dia $D+1$): $\Delta_2 = \text{cumMinutes}(effectiveEnd) - (alreadyCreditedMinutes + \Delta_1)$; se $\Delta_2 > 0$, adicionar `DailySliceDelta(D + 1, delta2)`.
   - Garantir que `Clock` seja injetável via `@Bean Clock` (UTC) no `StudyService` e `DashboardService` para permitir testes determinísticos.
 
-- [ ] **T5.4 — Criar `repository/StudySessionRepository.java` e `repository/StudySliceRepository.java`:**
+- [x] **T5.4 — Criar `repository/StudySessionRepository.java` e `repository/StudySliceRepository.java`:**
   - `StudySessionRepository`:
     - `findActiveByUserId(Long userId)` (`WHERE user_id = ? AND status = 'EM_ANDAMENTO'`).
     - `insertActive(Long userId, Long contentId, String startedAtIso)` retornando o `id` gerado.
@@ -82,14 +82,14 @@
     - `findTop3ContentsByUser(Long userId)`: implementar exatamente a consulta SQL da Seção 7.2 de `business-rules-details.md`.
     - `sumNetMinutesByUserAndDate(Long userId, String referenceDate)`: implementar exatamente a consulta SQL 2 da Seção 7.4 de `business-rules-details.md`.
 
-- [ ] **T5.5 — Criar `repository/CalendarRepository.java`:**
+- [x] **T5.5 — Criar `repository/CalendarRepository.java`:**
   - `findClosedDaysByUserAndMonth(Long userId, String monthStart, String monthEnd)`: implementar exatamente a consulta SQL 1 da Seção 7.4 de `business-rules-details.md` lendo `daily_calendar_status`.
 
 ---
 
 ### Bloco C — Serviços Reais (`StudyService` e `DashboardService`) e Controllers
 
-- [ ] **T5.6 — Implementar `service/StudyService.java` e atualizar `StudyController.java`:**
+- [x] **T5.6 — Implementar `service/StudyService.java` e atualizar `StudyController.java`:**
   - **`startStudy(Long userId, StartStudyRequest request)` (`@Transactional`):**
     1. Carregar usuário ativo (`deleted_at IS NULL`). Se `status == 'ELIMINADO'`, lançar `DomainForbiddenException("Você foi eliminado do desafio e não pode iniciar novas sessões de estudo.")`.
     2. Validar que o `contentId` existe e está ativo (`is_active == 1`); senão lançar `DomainNotFoundException("Conteúdo não encontrado ou inativo.")`.
@@ -112,7 +112,7 @@
     9. Logar `INFO` e retornar `200 OK` (`StopStudyResponse`).
   - *(Obs.: Manter `POST /api/v1/studies/{sessionId}/ack-timeout` pronto como no-op/preparado até a Sprint 7).*
 
-- [ ] **T5.7 — Implementar `service/DashboardService.java` e atualizar `DashboardController.java`:**
+- [x] **T5.7 — Implementar `service/DashboardService.java` e atualizar `DashboardController.java`:**
   - **`getDashboard(Long userId, Integer ano, Integer mes)`:**
     1. Determinar `todaySP = challengeDateUtils.todaySP()`. Se `ano`/`mes` nulos, usar ano e mês de `todaySP`.
     2. Carregar usuário real (`UserSummaryResponse` com `saldoFormatado`, `bloqueios`, `status`, `dataEliminacao`).
@@ -134,19 +134,19 @@
 
 ### Bloco D — Integração Real da Home e Fluxo de Estudo no Frontend
 
-- [ ] **T5.8 — Conectar a página Home (`src/app/(authenticated)/page.tsx`) ao dashboard real com revalidação automática:**
+- [x] **T5.8 — Conectar a página Home (`src/app/(authenticated)/page.tsx`) ao dashboard real com revalidação automática:**
   - Configurar `useSWR(['/dashboard', ano, mes], ...)` com:
     - `refreshInterval: 15000` (atualiza a lista `"Cuiudos estudando"` e tempos online automaticamente a cada 15s).
     - `revalidateOnFocus: true`.
   - Tratar estado de erro de rede com botão `"Tentar novamente"`.
   - Passar `onRefreshDashboard={() => mutate()}` para os componentes filhos após iniciar ou finalizar estudo.
 
-- [ ] **T5.9 — Implementar cronômetro tabular ao vivo (`HH:MM`) no banner ativo e na tabela online:**
+- [x] **T5.9 — Implementar cronômetro tabular ao vivo (`HH:MM`) no banner ativo e na tabela online:**
   - Criar hook `src/hooks/useElapsedMinutes.ts` que recebe `iniciadaEm: string` (ISO-8601 UTC) e atualiza a cada `5` ou `10` segundos calculando `Math.min(120, Math.max(0, Math.floor((Date.now() - Date.parse(iniciadaEm)) / 60000)))`.
   - Exibir no banner `"Estudando agora"` o tempo ao vivo em `HH:MM` (`tabular-nums`) e barra de progresso de `0%` a `100%` (base `120` min), além do horário previsto de limite (`limiteEm`).
   - Exibir na tabela `"Cuiudos estudando"` o tempo ao vivo atualizado em `HH:MM` para cada aluno online.
 
-- [ ] **T5.10 — Conectar `StartStudyModal.tsx`, `StatusBanners.tsx` e `OnlineStudentsSection.tsx` às mutações reais:**
+- [x] **T5.10 — Conectar `StartStudyModal.tsx`, `StatusBanners.tsx` e `OnlineStudentsSection.tsx` às mutações reais:**
   - **`StartStudyModal`:**
     - Buscar conteúdos ativos reais via `GET /api/v1/contents` sempre que o modal abrir.
     - Ao clicar em **`Confirmar início`**: desabilitar botão (`"Iniciando..."`), chamar `POST /api/v1/studies/start`, fechar o modal, exibir toast `"Sessão de estudo iniciada!"` e acionar `mutate()` imediato do dashboard.
@@ -160,7 +160,7 @@
 
 ### Bloco E — Testes Automatizados e Validação Integrada
 
-- [ ] **T5.11 — Criar testes unitários de domínio (`StudySliceCalculatorTest`):**
+- [ ] **T5.11 — Criar testes unitários de domínio (`StudySliceCalculatorTest`):** *(testes escritos; execução via Maven pendente por indisponibilidade de DNS para baixar Maven)*
   - Cobrir obrigatoriamente:
     1. Sessão de `59` segundos $\rightarrow$ `0` minutos (lista vazia).
     2. Sessão de `45m 50s` no mesmo dia $\rightarrow$ `45` minutos em $D$.
@@ -168,7 +168,7 @@
     4. Sessão com duração maior que 2h cruzando meia-noite (`22:00:30` de `2026-12-10` até `01:15:00` de `2026-12-11`) $\rightarrow$ teto exato de `120` min (`119` min em `2026-12-10` + `1` min em `2026-12-11`).
     5. Retomada a partir de `lastCheckpointAt` já parcial (simulando checkpoint prévio sem dupla contagem).
 
-- [ ] **T5.12 — Criar testes de integração (`StudyAndDashboardIntegrationTest` com `@SpringBootTest` + `MockMvc`):**
+- [ ] **T5.12 — Criar testes de integração (`StudyAndDashboardIntegrationTest` com `@SpringBootTest` + `MockMvc`):** *(testes escritos; execução via Maven pendente por indisponibilidade de DNS para baixar Maven)*
   - Cobrir obrigatoriamente:
     1. `GET /api/v1/contents` retorna os conteúdos ativos carregados pelo seeder.
     2. `POST /api/v1/studies/start` cria sessão real (`201`) e `GET /api/v1/dashboard` retorna `sessaoAtiva` e o aluno em `alunosOnline`.
@@ -179,7 +179,7 @@
     7. Usuário com `status = 'ELIMINADO'` recebe `403 Forbidden` ao tentar iniciar estudo.
   - Executar `./mvnw test` e confirmar 100% de aprovação.
 
-- [ ] **T5.13 — Validar build do Frontend e execução integrada via `docker compose up --build -d`:**
+- [ ] **T5.13 — Validar build do Frontend e execução integrada via `docker compose up --build -d`:** *(pendente: npm install não concluiu no ambiente executor e Docker não está instalado nele)*
   - Executar `npm run lint` e `npm run build` em `./codebase/frontend` sem erros.
   - Subir containers com `docker compose up --build -d` e verificar saúde de ambos os serviços.
 

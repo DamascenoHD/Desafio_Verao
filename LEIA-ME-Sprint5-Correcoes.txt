@@ -1,0 +1,41 @@
+CORREÇÕES DE VALIDAÇÃO — SPRINT 5
+
+APLICAÇÃO
+1. Faça uma cópia de segurança do seu repositório local.
+2. Extraia o conteúdo deste ZIP na raiz do projeto Desafio_Verao (a pasta que contém codebase/ e planning/).
+3. Escolha substituir os arquivos existentes.
+
+ARQUIVOS SUBSTITUÍDOS
+- codebase/backend/src/main/java/br/com/cuiudo/desafio/security/InternalJobTokenFilter.java
+- codebase/backend/src/test/java/br/com/cuiudo/desafio/controller/HealthControllerTest.java
+- codebase/backend/src/test/java/br/com/cuiudo/desafio/controller/BffControllersContractTest.java
+- codebase/backend/src/test/java/br/com/cuiudo/desafio/security/AuthenticationAndUserManagementIntegrationTest.java
+- planning/sprint5_logs.md
+
+O QUE FOI CORRIGIDO
+- O filtro de jobs internos identifica a rota usando requestURI menos contextPath. Isso evita que getServletPath() vazio no MockMvc faça o filtro ignorar a rota.
+- Foram removidos logs e variáveis de diagnóstico temporários do filtro e do teste de autenticação.
+- HealthControllerTest agora fornece propriedades isoladas para JWT, usuário MASTER inicial e token interno, além do SQLite temporário.
+- BffControllersContractTest foi reduzido aos quatro contratos de validação de entrada que continuam pertinentes. Os serviços são mockados e os filtros são desativados apenas nessa fatia MVC. Os testes de integração continuam responsáveis por validar autenticação/autorização e os fluxos reais.
+- O log da Sprint 5 registra as correções sem declarar a Sprint concluída.
+
+VALIDAÇÃO LOCAL
+Na pasta codebase/backend:
+  mkdir -p target/test-logs
+  APP_LOGS_DIR="$PWD/target/test-logs" ./mvnw -Dtest=AuthenticationAndUserManagementIntegrationTest#protectedRoutesRequireJwtAndAdminRoutesRequireMasterRole test
+  APP_LOGS_DIR="$PWD/target/test-logs" ./mvnw -Dtest=HealthControllerTest test
+  APP_LOGS_DIR="$PWD/target/test-logs" ./mvnw -Dtest=BffControllersContractTest test
+  APP_LOGS_DIR="$PWD/target/test-logs" ./mvnw test
+
+Depois, na pasta codebase/frontend:
+  npm install
+  npm run lint
+  npm run build
+
+Depois, na raiz do projeto:
+  docker compose up --build -d
+
+IMPORTANTE
+- A versão permanece 0.1.4.
+- Não foram criados commits, tags ou pushes.
+- A suíte Maven completa, lint/build do frontend e validação Docker ainda precisam ser executados no ambiente local. Nesta sessão, o Maven Wrapper não conseguiu baixar Maven 3.9.16 por falha DNS e não foi possível executar a suíte.

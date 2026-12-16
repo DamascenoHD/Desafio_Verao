@@ -1,0 +1,67 @@
+package br.com.cuiudo.desafio.repository;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Repository;
+
+import br.com.cuiudo.desafio.domain.TopContentAggregate;
+
+@Repository
+public class StudySliceRepository {
+
+    private final JdbcTemplate jdbcTemplate;
+    private final RowMapper<TopContentAggregate> topContentMapper = this::mapTopContent;
+
+    public StudySliceRepository(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public void upsertSlice(Long sessionId, Long userId, Long contentId, String referenceDate,
+            int deltaMinutes, String nowIso) {
+        jdbcTemplate.update("""
+                INSERT INTO study_session_daily_slices (
+                    session_id, user_id, content_id, reference_date,
+                    credited_minutes, removed_minutes, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+                ON CONFLICT(session_id, reference_date) DO UPDATE SET
+                    credited_minutes = credited_minutes + excluded.credited_minutes,
+                    updated_at = excluded.updated_at
+                """, sessionId, userId, contentId, referenceDate, deltaMinutes, nowIso, nowIso);
+    }
+
+    public List<TopContentAggregate> findTop3ContentsByUser(Long userId) {
+        return jdbcTemplate.query("""
+                SELECT
+                    c.id AS content_id,
+                    c.name AS content_name,
+                    SUM(s.credited_minutes - s.removed_minutes) AS total_net_minutes
+                FROM study_session_daily_slices s
+                INNER JOIN contents c ON c.id = s.content_id
+                WHERE s.user_id = ?
+                GROUP BY c.id, c.name
+                HAVING SUM(s.credited_minutes - s.removed_minutes) > 0
+                ORDER BY total_net_minutes DESC, c.name ASC
+                LIMIT 3
+                """, topContentMapper, userId);
+    }
+
+    public int sumNetMinutesByUserAndDate(Long userId, String referenceDate) {
+        Integer total = jdbcTemplate.queryForObject("""
+                SELECT COALESCE(SUM(credited_minutes - removed_minutes), 0) AS today_net_minutes
+                  FROM study_session_daily_slices
+                 WHERE user_id = ? AND reference_date = ?
+                """, Integer.class, userId, referenceDate);
+        return total == null ? 0 : total;
+    }
+
+    private TopContentAggregate mapTopContent(ResultSet resultSet, int rowNumber) throws SQLException {
+        return new TopContentAggregate(
+                resultSet.getLong("content_id"),
+                resultSet.getString("content_name"),
+                resultSet.getInt("total_net_minutes"));
+    }
+}
