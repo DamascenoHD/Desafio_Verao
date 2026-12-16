@@ -5,56 +5,50 @@ import useSWR from "swr";
 import { AlertCircle, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { HourBankAndTopContents } from "@/components/home/HourBankAndTopContents";
 import { OffensiveCalendar } from "@/components/home/OffensiveCalendar";
 import { OnlineStudentsSection } from "@/components/home/OnlineStudentsSection";
 import { StartStudyModal } from "@/components/home/StartStudyModal";
 import { StatusBanners } from "@/components/home/StatusBanners";
+import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api-client";
-import type { ActiveSession, DashboardData, OnlineStudent } from "@/types/api";
+import type { DashboardData } from "@/types/api";
 
 export default function HomePage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const [sessionOverride, setSessionOverride] = useState<ActiveSession | null | undefined>(undefined);
   const [modalOpen, setModalOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const { data, error, isLoading } = useSWR<DashboardData>(["dashboard", year, month], () => apiClient.dashboard.get(year, month));
-
-  const activeSession = sessionOverride === undefined ? (data?.sessaoAtiva ?? null) : sessionOverride;
-  const students: OnlineStudent[] = data
-    ? [
-        ...(activeSession
-          ? [{
-              sessaoId: activeSession.id,
-              usuarioId: data.usuario.id,
-              nomeExibicao: data.usuario.nomeExibicao,
-              conteudoNome: activeSession.conteudoNome,
-              iniciadaEm: activeSession.iniciadaEm,
-              minutosDecorridos: activeSession.minutosDecorridos,
-              tempoFormatado: activeSession.tempoFormatado,
-            }]
-          : []),
-        ...data.alunosOnline.filter((student) => student.usuarioId !== data.usuario.id),
-      ]
-    : [];
+  const { refreshUser } = useAuth();
+  const { data, error, isLoading, mutate } = useSWR<DashboardData>(
+    ["dashboard", year, month],
+    () => apiClient.dashboard.get(year, month),
+    { refreshInterval: 15_000, revalidateOnFocus: true },
+  );
 
   async function handleStopStudy() {
     setStopping(true);
     try {
       const response = await apiClient.studies.stop();
-      setSessionOverride(null);
-      toast.success(response.mensagem || "Estudo finalizado com sucesso.");
+      toast.success(response.mensagem);
+      await mutate();
+      try {
+        await refreshUser();
+      } catch {
+        // O dashboard já foi atualizado; falha de sincronização do resumo não desfaz o encerramento.
+      }
     } catch (requestError) {
       toast.error(requestError instanceof Error ? requestError.message : "Não foi possível finalizar o estudo.");
+      await mutate().catch(() => undefined);
     } finally {
       setStopping(false);
     }
   }
 
-  function handleStarted(session: ActiveSession) {
-    setSessionOverride(session);
+  async function refreshDashboard() {
+    return mutate();
   }
 
   function changeMonth(nextYear: number, nextMonth: number) {
@@ -67,8 +61,20 @@ export default function HomePage() {
   }
 
   if (error || !data) {
-    return <div role="alert" className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><AlertCircle className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Não foi possível carregar o painel.</p><p className="mt-1">{error instanceof Error ? error.message : "Tente novamente em instantes."}</p></div></div>;
+    return (
+      <div role="alert" className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+        <div className="flex-1">
+          <p className="font-semibold">Não foi possível carregar o painel.</p>
+          <p className="mt-1">{error instanceof Error ? error.message : "Tente novamente em instantes."}</p>
+          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => void mutate()}>Tentar novamente</Button>
+        </div>
+      </div>
+    );
   }
+
+  const activeSession = data.sessaoAtiva;
+  const students = data.alunosOnline;
 
   return (
     <>
@@ -92,7 +98,7 @@ export default function HomePage() {
           stopping={stopping}
         />
       </Card>
-      <StartStudyModal open={modalOpen} onOpenChange={setModalOpen} onStarted={handleStarted} />
+      <StartStudyModal open={modalOpen} onOpenChange={setModalOpen} onRefreshDashboard={refreshDashboard} />
     </>
   );
 }

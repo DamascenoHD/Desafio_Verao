@@ -1,7 +1,11 @@
+"use client";
+
 import { Play, Square } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useElapsedMinutes } from "@/hooks/useElapsedMinutes";
+import { formatMinutesToHHMM } from "@/lib/formatters";
 import type { ActiveSession, OnlineStudent, UserSummary } from "@/types/api";
 
 interface OnlineStudentsSectionProps {
@@ -11,6 +15,11 @@ interface OnlineStudentsSectionProps {
   onStart: () => void;
   onStop: () => void;
   stopping?: boolean;
+}
+
+function LiveElapsed({ startedAt }: { startedAt: string }) {
+  const elapsedMinutes = useElapsedMinutes(startedAt);
+  return <span className="font-mono tabular-nums text-slate-700">{formatMinutesToHHMM(elapsedMinutes)}</span>;
 }
 
 export function OnlineStudentsSection({ students, user, activeSession, onStart, onStop, stopping = false }: OnlineStudentsSectionProps) {
@@ -41,7 +50,7 @@ export function OnlineStudentsSection({ students, user, activeSession, onStart, 
                   <TableRow key={student.sessaoId}>
                     <TableCell className="font-medium text-slate-900">{student.nomeExibicao}</TableCell>
                     <TableCell><Badge variant="outline" className="border-slate-200 bg-slate-50">{student.conteudoNome}</Badge></TableCell>
-                    <TableCell className="text-right font-mono tabular-nums text-slate-700">{student.tempoFormatado}</TableCell>
+                    <TableCell className="text-right"><LiveElapsed startedAt={student.iniciadaEm} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -51,7 +60,7 @@ export function OnlineStudentsSection({ students, user, activeSession, onStart, 
             {students.map((student) => (
               <div key={student.sessaoId} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
                 <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{student.nomeExibicao}</p><Badge variant="outline" className="mt-1">{student.conteudoNome}</Badge></div>
-                <span className="shrink-0 font-mono text-sm tabular-nums text-slate-700">{student.tempoFormatado}</span>
+                <span className="shrink-0"><LiveElapsed startedAt={student.iniciadaEm} /></span>
               </div>
             ))}
           </div>
