@@ -7,16 +7,20 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import br.com.cuiudo.desafio.domain.ActiveStudySession;
 import br.com.cuiudo.desafio.domain.DailySliceDelta;
+import br.com.cuiudo.desafio.domain.PendingTimeoutAlert;
 import br.com.cuiudo.desafio.domain.UserAccount;
+import br.com.cuiudo.desafio.dto.common.MessageResponse;
 import br.com.cuiudo.desafio.dto.study.StartStudyRequest;
 import br.com.cuiudo.desafio.dto.study.StartStudyResponse;
 import br.com.cuiudo.desafio.dto.study.StopStudyResponse;
+import br.com.cuiudo.desafio.exception.DomainBadRequestException;
 import br.com.cuiudo.desafio.exception.DomainConflictException;
 import br.com.cuiudo.desafio.exception.DomainForbiddenException;
 import br.com.cuiudo.desafio.exception.DomainNotFoundException;
@@ -30,7 +34,6 @@ import br.com.cuiudo.desafio.repository.UserRepository;
 public class StudyService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(StudyService.class);
-    private static final int MAX_SESSION_MINUTES = 120;
 
     private final UserRepository userRepository;
     private final ContentRepository contentRepository;
@@ -38,7 +41,9 @@ public class StudyService {
     private final StudySliceRepository studySliceRepository;
     private final LedgerRepository ledgerRepository;
     private final StudySliceCalculator studySliceCalculator;
+    private final StudyTimeoutService studyTimeoutService;
     private final Clock clock;
+    private final int maxSessionMinutes;
 
     public StudyService(
             UserRepository userRepository,
@@ -47,18 +52,28 @@ public class StudyService {
             StudySliceRepository studySliceRepository,
             LedgerRepository ledgerRepository,
             StudySliceCalculator studySliceCalculator,
-            Clock clock) {
+            StudyTimeoutService studyTimeoutService,
+            Clock clock,
+            @Value("${app.study.max-session-minutes:120}") int maxSessionMinutes) {
         this.userRepository = userRepository;
         this.contentRepository = contentRepository;
         this.studySessionRepository = studySessionRepository;
         this.studySliceRepository = studySliceRepository;
         this.ledgerRepository = ledgerRepository;
         this.studySliceCalculator = studySliceCalculator;
+        this.studyTimeoutService = studyTimeoutService;
         this.clock = clock;
+        if (maxSessionMinutes <= 0) {
+            throw new IllegalArgumentException("app.study.max-session-minutes deve ser maior que zero.");
+        }
+        this.maxSessionMinutes = maxSessionMinutes;
     }
 
     @Transactional
     public StartStudyResponse startStudy(Long userId, StartStudyRequest request) {
+        // Catch-up antes da verificação de unicidade libera o usuário cuja sessão venceu.
+        studyTimeoutService.processExpiredSessions();
+
         UserAccount user = userRepository.findActiveById(userId)
                 .orElseThrow(() -> new DomainNotFoundException("Usuário não encontrado."));
         if ("ELIMINADO".equals(user.status())) {
@@ -96,25 +111,45 @@ public class StudyService {
                 contentId,
                 content.name(),
                 startedAt,
-                startedAt.plus(MAX_SESSION_MINUTES, ChronoUnit.MINUTES));
+                startedAt.plus(maxSessionMinutes, ChronoUnit.MINUTES));
     }
 
     @Transactional
     public StopStudyResponse stopStudy(Long userId) {
-        ActiveStudySession session = studySessionRepository.findActiveByUserId(userId)
-                .orElseThrow(() -> new DomainNotFoundException(
-                        "Você não possui nenhuma sessão de estudo em andamento."));
+        // O catch-up também prevalece sobre o encerramento manual no instante do limite.
+        studyTimeoutService.processExpiredSessions();
+        ActiveStudySession session = studySessionRepository.findActiveByUserId(userId).orElse(null);
+        if (session == null) {
+            return pendingTimeoutStopResponse(userId)
+                    .orElseThrow(() -> new DomainNotFoundException(
+                            "Você não possui nenhuma sessão de estudo em andamento."));
+        }
+
+        Instant now = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS);
+        Instant sessionLimit = session.startedAt().plus(maxSessionMinutes, ChronoUnit.MINUTES);
+        if (!now.isBefore(sessionLimit)) {
+            // Fecha novamente se o limite foi alcançado entre o primeiro catch-up e esta leitura.
+            studyTimeoutService.processExpiredSessions();
+            session = studySessionRepository.findActiveByUserId(userId).orElse(null);
+            if (session == null) {
+                return pendingTimeoutStopResponse(userId)
+                        .orElseThrow(() -> new DomainNotFoundException(
+                                "Você não possui nenhuma sessão de estudo em andamento."));
+            }
+        }
+
         UserAccount user = userRepository.findActiveById(userId)
                 .orElseThrow(() -> new DomainNotFoundException("Usuário não encontrado."));
         var content = contentRepository.findById(session.contentId())
                 .orElseThrow(() -> new DomainNotFoundException("Conteúdo da sessão não encontrado."));
 
-        Instant now = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS);
-        Instant sessionLimit = session.startedAt().plus(MAX_SESSION_MINUTES, ChronoUnit.MINUTES);
         Instant effectiveEnd = now.isAfter(sessionLimit) ? sessionLimit : now;
-
         List<DailySliceDelta> slices = studySliceCalculator.calculateSlices(
-                session.startedAt(), session.lastCheckpointAt(), effectiveEnd, session.totalCreditedMinutes());
+                session.startedAt(),
+                session.lastCheckpointAt(),
+                effectiveEnd,
+                session.totalCreditedMinutes(),
+                maxSessionMinutes);
 
         int totalNewMinutes = 0;
         int runningBalance = user.balanceMinutes();
@@ -165,5 +200,39 @@ public class StudyService {
 
         return new StopStudyResponse(
                 session.id(), "FINALIZADA_MANUAL", totalNewMinutes, runningBalance, message);
+    }
+
+    @Transactional
+    public MessageResponse acknowledgeTimeout(Long userId, Long sessionId) {
+        var session = studySessionRepository.findById(sessionId)
+                .orElseThrow(() -> new DomainNotFoundException("Sessão de estudo não encontrada."));
+        if (!session.userId().equals(userId)) {
+            throw new DomainForbiddenException(
+                    "Você não possui permissão para confirmar o alerta desta sessão.");
+        }
+        if (!"FINALIZADA_TIMEOUT_2H".equals(session.status())) {
+            throw new DomainBadRequestException("Esta sessão não foi encerrada por limite de tempo.");
+        }
+
+        String nowIso = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS).toString();
+        // UPDATE idempotente: zero linhas também significa que a confirmação já ocorreu.
+        studySessionRepository.markTimeoutNotified(sessionId, userId, nowIso);
+        LOGGER.info("Aviso de timeout confirmado. userId={} sessionId={}", userId, sessionId);
+        return new MessageResponse("Aviso de encerramento confirmado com sucesso.");
+    }
+
+    private java.util.Optional<StopStudyResponse> pendingTimeoutStopResponse(Long userId) {
+        return studySessionRepository.findPendingTimeoutAlertByUserId(userId)
+                .map(alert -> toTimeoutStopResponse(userId, alert));
+    }
+
+    private StopStudyResponse toTimeoutStopResponse(Long userId, PendingTimeoutAlert alert) {
+        UserAccount user = userRepository.findActiveById(userId)
+                .orElseThrow(() -> new DomainNotFoundException("Usuário não encontrado."));
+        int credited = alert.totalCreditedMinutes();
+        String message = "Sessão encerrada automaticamente ao atingir o limite de 2 horas. "
+                + TimeFormatUtils.formatHoursMinutes(credited) + " registrados no seu banco de horas.";
+        return new StopStudyResponse(
+                alert.sessionId(), "FINALIZADA_TIMEOUT_2H", credited, user.balanceMinutes(), message);
     }
 }

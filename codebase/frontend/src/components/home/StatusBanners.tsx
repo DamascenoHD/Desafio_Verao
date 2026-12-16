@@ -1,7 +1,10 @@
 "use client";
 
-import { AlertTriangle, Clock3, Skull } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { AlertTriangle, Clock3, Skull, Volume2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { unlockAudioContext, playTimeoutAlertSound } from "@/lib/sound-alert";
 import type { ActiveSession, UserSummary } from "@/types/api";
 import { formatDatePTBR, formatDateTimePTBR, formatMinutesToHHMM } from "@/lib/formatters";
 import { useElapsedMinutes } from "@/hooks/useElapsedMinutes";
@@ -10,20 +13,70 @@ interface StatusBannersProps {
   user: UserSummary;
   activeSession: ActiveSession | null;
   onStopStudy: () => void;
+  onRefreshDashboard: () => Promise<unknown>;
   stopping?: boolean;
 }
 
 function ActiveStudyBanner({
   activeSession,
   onStopStudy,
+  onRefreshDashboard,
   stopping,
 }: {
   activeSession: ActiveSession;
   onStopStudy: () => void;
+  onRefreshDashboard: () => Promise<unknown>;
   stopping: boolean;
 }) {
-  const elapsedMinutes = useElapsedMinutes(activeSession.iniciadaEm);
-  const progress = Math.min((elapsedMinutes / 120) * 100, 100);
+  const elapsedMinutes = useElapsedMinutes(activeSession.iniciadaEm, activeSession.limiteEm);
+  const refreshAttempts = useRef<{ sessionId: number; count: number }>({ sessionId: activeSession.id, count: 0 });
+  const refreshCallback = useRef(onRefreshDashboard);
+  refreshCallback.current = onRefreshDashboard;
+
+  const limitMillis = Date.parse(activeSession.limiteEm);
+  const startedMillis = Date.parse(activeSession.iniciadaEm);
+  const durationMillis = limitMillis - startedMillis;
+  const progress = Number.isFinite(durationMillis) && durationMillis > 0
+    ? Math.max(0, Math.min(((Date.now() - startedMillis) / durationMillis) * 100, 100))
+    : 0;
+  const remainingMinutes = Number.isFinite(limitMillis)
+    ? Math.max(0, Math.ceil((limitMillis - Date.now()) / 60_000))
+    : 120;
+  const isNearLimit = remainingMinutes < 10;
+
+  useEffect(() => {
+    if (refreshAttempts.current.sessionId !== activeSession.id) {
+      refreshAttempts.current = { sessionId: activeSession.id, count: 0 };
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refreshAfterLimit = () => {
+      if (refreshAttempts.current.count >= 2) return;
+      refreshAttempts.current.count += 1;
+      void Promise.resolve(refreshCallback.current()).catch(() => undefined).finally(() => {
+        if (refreshAttempts.current.count < 2) {
+          timer = setTimeout(refreshAfterLimit, 2_000);
+        }
+      });
+    };
+
+    const refreshAt = Date.parse(activeSession.limiteEm) + 1_000;
+    const delay = Number.isFinite(refreshAt) ? Math.max(0, refreshAt - Date.now()) : 0;
+    timer = setTimeout(refreshAfterLimit, delay);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [activeSession.id, activeSession.limiteEm]);
+
+  async function handleTestSound() {
+    const unlocked = await unlockAudioContext();
+    const played = unlocked && await playTimeoutAlertSound();
+    if (played) {
+      toast.success("Aviso sonoro habilitado para o encerramento de 2 horas.");
+    } else {
+      toast.error("Não foi possível reproduzir o som. Verifique as permissões de áudio do navegador.");
+    }
+  }
 
   return (
     <section className="mb-6 flex flex-col gap-4 rounded-lg border border-emerald-300 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between" aria-live="polite">
@@ -38,13 +91,19 @@ function ActiveStudyBanner({
             {formatMinutesToHHMM(elapsedMinutes)}
           </span>
         </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100" role="progressbar" aria-label="Progresso da sessão" aria-valuemin={0} aria-valuemax={120} aria-valuenow={elapsedMinutes}>
-          <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${progress}%` }} />
+        <div className={`mt-3 h-2 overflow-hidden rounded-full ${isNearLimit ? "bg-amber-100" : "bg-emerald-100"}`} role="progressbar" aria-label="Progresso da sessão" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+          <div className={`h-full transition-all ${isNearLimit ? "bg-amber-600" : "bg-emerald-600"}`} style={{ width: `${progress}%` }} />
         </div>
-        <p className="mt-1 flex items-center gap-1 text-xs text-emerald-800">
-          {elapsedMinutes >= 110 ? <AlertTriangle className="h-3.5 w-3.5" /> : <Clock3 className="h-3.5 w-3.5" />}
-          {elapsedMinutes >= 110 ? "A sessão está próxima do limite contínuo de 2 horas." : `Limite da sessão: ${formatDateTimePTBR(activeSession.limiteEm)}.`}
+        <p className={`mt-1 flex items-center gap-1 text-xs ${isNearLimit ? "text-amber-900" : "text-emerald-800"}`}>
+          {isNearLimit ? <AlertTriangle className="h-3.5 w-3.5" /> : <Clock3 className="h-3.5 w-3.5" />}
+          {isNearLimit
+            ? `Faltam ${remainingMinutes} min para o encerramento automático de 2h`
+            : `Limite da sessão: ${formatDateTimePTBR(activeSession.limiteEm)}.`}
         </p>
+        <Button type="button" variant="ghost" size="sm" className="mt-1 h-8 px-2 text-emerald-900 hover:bg-emerald-100 hover:text-emerald-950" onClick={() => void handleTestSound()}>
+          <Volume2 className="h-4 w-4" />
+          Testar som
+        </Button>
       </div>
       <Button onClick={onStopStudy} disabled={stopping} className="shrink-0 bg-slate-900 text-white hover:bg-slate-800">
         {stopping ? "Finalizando..." : "Finalizar estudo"}
@@ -53,7 +112,13 @@ function ActiveStudyBanner({
   );
 }
 
-export function StatusBanners({ user, activeSession, onStopStudy, stopping = false }: StatusBannersProps) {
+export function StatusBanners({
+  user,
+  activeSession,
+  onStopStudy,
+  onRefreshDashboard,
+  stopping = false,
+}: StatusBannersProps) {
   return (
     <div className="space-y-4">
       {user.status === "ELIMINADO" && (
@@ -69,7 +134,12 @@ export function StatusBanners({ user, activeSession, onStopStudy, stopping = fal
       )}
 
       {activeSession && (
-        <ActiveStudyBanner activeSession={activeSession} onStopStudy={onStopStudy} stopping={stopping} />
+        <ActiveStudyBanner
+          activeSession={activeSession}
+          onStopStudy={onStopStudy}
+          onRefreshDashboard={onRefreshDashboard}
+          stopping={stopping}
+        />
       )}
     </div>
   );

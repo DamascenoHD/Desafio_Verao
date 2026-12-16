@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,14 +38,14 @@ import br.com.cuiudo.desafio.repository.UserRepository;
 @Service
 public class DashboardService {
 
-    private static final int MAX_SESSION_MINUTES = 120;
-
     private final UserRepository userRepository;
     private final StudySessionRepository studySessionRepository;
     private final StudySliceRepository studySliceRepository;
     private final CalendarRepository calendarRepository;
     private final StudySliceCalculator studySliceCalculator;
+    private final StudyTimeoutService studyTimeoutService;
     private final Clock clock;
+    private final int maxSessionMinutes;
 
     public DashboardService(
             UserRepository userRepository,
@@ -52,17 +53,27 @@ public class DashboardService {
             StudySliceRepository studySliceRepository,
             CalendarRepository calendarRepository,
             StudySliceCalculator studySliceCalculator,
-            Clock clock) {
+            StudyTimeoutService studyTimeoutService,
+            Clock clock,
+            @Value("${app.study.max-session-minutes:120}") int maxSessionMinutes) {
         this.userRepository = userRepository;
         this.studySessionRepository = studySessionRepository;
         this.studySliceRepository = studySliceRepository;
         this.calendarRepository = calendarRepository;
         this.studySliceCalculator = studySliceCalculator;
+        this.studyTimeoutService = studyTimeoutService;
         this.clock = clock;
+        if (maxSessionMinutes <= 0) {
+            throw new IllegalArgumentException("app.study.max-session-minutes deve ser maior que zero.");
+        }
+        this.maxSessionMinutes = maxSessionMinutes;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public DashboardResponse getDashboard(Long userId, Integer year, Integer month) {
+        // A leitura da Home também recupera sessões expiradas durante períodos ociosos.
+        studyTimeoutService.processExpiredSessions();
+
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS);
         LocalDate today = now.atZone(ChallengeDateUtils.OFFICIAL_ZONE).toLocalDate();
         int selectedYear = year == null ? today.getYear() : year;
@@ -76,6 +87,17 @@ public class DashboardService {
         ActiveSessionResponse activeSessionResponse = ownActiveSession == null
                 ? null
                 : toActiveSessionResponse(ownActiveSession, now);
+
+        var pendingTimeoutAlert = studySessionRepository.findPendingTimeoutAlertByUserId(userId)
+                .map(alert -> new TimeoutAlertResponse(
+                        alert.sessionId(),
+                        alert.contentName(),
+                        alert.totalCreditedMinutes(),
+                        "Sua sessão de estudo em " + alert.contentName()
+                                + " atingiu o limite máximo de 2 horas e foi encerrada automaticamente ("
+                                + TimeFormatUtils.formatHoursMinutes(alert.totalCreditedMinutes())
+                                + " registrados). Caso deseje continuar estudando, inicie uma nova sessão."))
+                .orElse(null);
 
         List<CalendarStatusEntry> closedEntries = calendarRepository.findClosedDaysByUserAndMonth(
                 userId,
@@ -99,7 +121,7 @@ public class DashboardService {
             if (date.equals(today) && "ATIVO".equals(user.status())) {
                 int studiedToday = studySliceRepository.sumNetMinutesByUserAndDate(userId, today.toString());
                 studiedToday += uncheckpointedMinutesForDate(ownActiveSession, now, today);
-                String status = studiedToday >= MAX_SESSION_MINUTES ? "VERDE" : "EM_ABERTO";
+                String status = studiedToday >= maxSessionMinutes ? "VERDE" : "EM_ABERTO";
                 calendarDays.add(new CalendarDayResponse(date, status, studiedToday, false));
             } else {
                 calendarDays.add(new CalendarDayResponse(date, "NEUTRO", 0, false));
@@ -115,7 +137,7 @@ public class DashboardService {
         return new DashboardResponse(
                 userSummary,
                 activeSessionResponse,
-                (TimeoutAlertResponse) null,
+                pendingTimeoutAlert,
                 new CalendarMonthResponse(selectedYear, selectedMonth, List.copyOf(calendarDays)),
                 topContents,
                 onlineStudents);
@@ -128,7 +150,7 @@ public class DashboardService {
                 session.contentId(),
                 session.contentName(),
                 session.startedAt(),
-                session.startedAt().plus(MAX_SESSION_MINUTES, ChronoUnit.MINUTES),
+                session.startedAt().plus(maxSessionMinutes, ChronoUnit.MINUTES),
                 elapsed,
                 TimeFormatUtils.formatHHMM(elapsed));
     }
@@ -165,11 +187,12 @@ public class DashboardService {
         if (session == null) {
             return 0;
         }
-        Instant limit = session.startedAt().plus(MAX_SESSION_MINUTES, ChronoUnit.MINUTES);
+        Instant limit = session.startedAt().plus(maxSessionMinutes, ChronoUnit.MINUTES);
         Instant target = now.isAfter(limit) ? limit : now;
         int total = 0;
         for (DailySliceDelta delta : studySliceCalculator.calculateSlices(
-                session.startedAt(), session.lastCheckpointAt(), target, session.totalCreditedMinutes())) {
+                session.startedAt(), session.lastCheckpointAt(), target,
+                session.totalCreditedMinutes(), maxSessionMinutes)) {
             if (date.equals(delta.referenceDate())) {
                 total += delta.deltaMinutes();
             }
@@ -179,6 +202,6 @@ public class DashboardService {
 
     private int elapsedMinutes(Instant startedAt, Instant now) {
         long seconds = Math.max(0, Duration.between(startedAt, now).getSeconds());
-        return (int) Math.min(MAX_SESSION_MINUTES, seconds / 60);
+        return (int) Math.min(maxSessionMinutes, seconds / 60);
     }
 }

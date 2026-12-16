@@ -29,7 +29,7 @@
 
 ### Bloco A — Parametrização Segura e Repositório de Sessões Expiradas
 
-- [ ] **T7.1 — Parametrizar teto da sessão e intervalo do scheduler no `application.yml` e `.env.example`:**
+- [x] **T7.1 — Parametrizar teto da sessão e intervalo do scheduler no `application.yml` e `.env.example`:**
   - Adicionar em `codebase/backend/src/main/resources/application.yml`:
     ```yaml
     app:
@@ -41,7 +41,7 @@
   - Atualizar `StudySliceCalculator` para aceitar `int maxSessionMinutes` (mantendo sobrecarga padrão com `120`), substituindo a constante fixa `120` no cálculo de $\text{cumMinutes}(t) = \min(\text{maxSessionMinutes}, \lfloor \text{seconds} / 60 \rfloor)$ e em `effectiveEnd = min(targetTime, startedAt + maxSessionMinutes)`.
   - Garantir que `StudyService` e `DashboardService` também leiam `@Value("${app.study.max-session-minutes:120}")` ao calcular `limiteEm` e o teto de `minutosDecorridos`.
 
-- [ ] **T7.2 — Expandir `repository/StudySessionRepository.java` com consultas de timeout e confirmação:**
+- [x] **T7.2 — Expandir `repository/StudySessionRepository.java` com consultas de timeout e confirmação:**
   - Adicionar os métodos JDBC abaixo:
     - `findExpiredActiveSessions(String cutoffIsoUtc)`:
       - Implementar a consulta equivalente à Seção 7.5 de `business-rules-details.md`:  
@@ -60,7 +60,7 @@
 
 ### Bloco B — Motor de Timeout no Backend (`StudyTimeoutService`, Scheduler, Lazy Catch-Up e `ack-timeout`)
 
-- [ ] **T7.3 — Criar `service/StudyTimeoutService.java` com encerramento idempotente e lock de aplicação:**
+- [x] **T7.3 — Criar `service/StudyTimeoutService.java` com encerramento idempotente e lock de aplicação:**
   - Implementar método público `int processExpiredSessions()` protegido por lock de instância (`ReentrantLock` ou `synchronized`) para evitar escrita concorrente no SQLite entre o worker agendado e requisições simultâneas.
   - Fluxo para cada sessão retornada por `findExpiredActiveSessions(cutoffIso)`:
     - Executar o fechamento de cada sessão dentro de uma transação (`TransactionTemplate` / método `@Transactional`):
@@ -77,13 +77,13 @@
          - Logar `INFO`: `"Sessão encerrada automaticamente por atingir o limite máximo: sessionId={}, userId={}, minutosCreditados={}"`.
   - Retornar a quantidade de sessões encerradas.
 
-- [ ] **T7.4 — Habilitar `@EnableScheduling` e criar `scheduler/StudyTimeoutScheduler.java`:**
+- [x] **T7.4 — Habilitar `@EnableScheduling` e criar `scheduler/StudyTimeoutScheduler.java`:**
   - Adicionar `@EnableScheduling` em `DesafioCuiudoApplication.java` (ou `config/SchedulingConfig.java` desabilitável por propriedade em testes quando necessário).
   - Criar `StudyTimeoutScheduler`:
     - `@Scheduled(fixedDelayString = "${app.study.timeout-check-ms:30000}")`
     - Chamar `studyTimeoutService.processExpiredSessions()` dentro de `try/catch` logando qualquer erro inesperado em `ERROR` sem derrubar a thread do agendador.
 
-- [ ] **T7.5 — Integrar *Lazy Catch-Up* e `alertaTimeoutPendente` em `StudyService` e `DashboardService`:**
+- [x] **T7.5 — Integrar *Lazy Catch-Up* e `alertaTimeoutPendente` em `StudyService` e `DashboardService`:**
   - Chamar `studyTimeoutService.processExpiredSessions()` no início de:
     - `DashboardService.getDashboard(Long userId, Integer ano, Integer mes)`
     - `StudyService.startStudy(Long userId, StartStudyRequest request)` *(garante que, se o usuário atingiu 2h e clicou logo em seguida para iniciar nova sessão antes do tick de 30s do scheduler, a anterior é encerrada e a nova sessão é criada sem falso `409 Conflict`)*
@@ -96,7 +96,7 @@
       - `minutosCreditados`: `alert.totalCreditedMinutes()`
       - `mensagem`: `"Sua sessão de estudo em " + alert.contentName() + " atingiu o limite máximo de 2 horas e foi encerrada automaticamente (" + TimeFormatUtils.formatHoursMinutes(alert.totalCreditedMinutes()) + " registrados). Caso deseje continuar estudando, inicie uma nova sessão."`
 
-- [ ] **T7.6 — Implementar `ackTimeout` real em `StudyService` e `StudyController`:**
+- [x] **T7.6 — Implementar `ackTimeout` real em `StudyService` e `StudyController`:**
   - Em `StudyService.acknowledgeTimeout(Long userId, Long sessionId)` (`@Transactional`):
     1. Buscar sessão via `studySessionRepository.findById(sessionId)`; se não existir, lançar `DomainNotFoundException("Sessão de estudo não encontrada.")` (`404`).
     2. Se `!session.userId().equals(userId)`, lançar `DomainForbiddenException("Você não possui permissão para confirmar o alerta desta sessão.")` (`403`).
@@ -109,21 +109,21 @@
 
 ### Bloco C — Aviso Sonoro (Web Audio API), Monitoramento e Modal de Alerta no Frontend
 
-- [ ] **T7.7 — Criar módulo de alerta sonoro `src/lib/sound-alert.ts`:**
+- [x] **T7.7 — Criar módulo de alerta sonoro `src/lib/sound-alert.ts`:**
   - Implementar controle de `AudioContext` (Web Audio API, sem depender de arquivos MP3 externos):
     - `unlockAudioContext()`: cria ou chama `audioContext.resume()` durante uma interação explícita do usuário (clique), garantindo permissão de áudio no Chrome/Firefox/Safari (`layout-details.md` Seção 5.3).
     - `playTimeoutAlertSound(): Promise<boolean>`:
       - Reproduz uma sequência audível e limpa de **3 bipes** (ex.: notas `880Hz`, `880Hz`, `1174.66Hz`, cada uma com `0.22s` de duração e envelope `exponentialRampToValueAtTime` suave para não estalar o alto-falante), repetida brevemente ou com volume claro (`0.25`).
       - Retorna `true` se conseguiu reproduzir; captura exceções/estado `suspended` e retorna `false` sem lançar erro na UI (para exibir fallback visual `"Som bloqueado pelo navegador — clique para ouvir"` no modal).
 
-- [ ] **T7.8 — Aprimorar `StartStudyModal.tsx` e `StatusBanners.tsx` para suporte ao áudio e aproximação do limite:**
+- [x] **T7.8 — Aprimorar `StartStudyModal.tsx` e `StatusBanners.tsx` para suporte ao áudio e aproximação do limite:**
   - **`StartStudyModal.tsx`:** no handler do clique em **`Confirmar início`**, chamar `unlockAudioContext()` imediatamente antes da chamada assíncrona `apiClient.studies.start(...)` (aproveitando o gesto do usuário).
   - **`StatusBanners.tsx`:**
     - Adicionar botão discreto (`variant="ghost"`, `size="sm"`, ícone `Volume2`) **`Testar som`** dentro do banner `"Estudando agora"`, que chama `unlockAudioContext()` + `playTimeoutAlertSound()` e exibe toast `"Aviso sonoro habilitado para o encerramento de 2 horas."`.
     - Quando faltarem `$< 10$` minutos para `limiteEm`, destacar a barra de progresso e o texto restante em âmbar/vermelho suave (ex.: `"Faltam X min para o encerramento automático de 2h"`).
     - Adicionar um `useEffect` leve monitorando `sessaoAtiva.limiteEm`: assim que `Date.now() >= Date.parse(sessaoAtiva.limiteEm) + 1000`, disparar automaticamente `onRefreshDashboard()` (com guarda `useRef` por `sessaoAtiva.id` para disparar no máximo 2 tentativas espaçadas por 2s caso o relógio local esteja levemente adiantado em relação ao servidor), garantindo feedback quase instantâneo sem esperar o próximo polling de 15s.
 
-- [ ] **T7.9 — Criar `src/components/home/TimeoutAlertModal.tsx` e integrá-lo na Home (`src/app/(authenticated)/page.tsx`):**
+- [x] **T7.9 — Criar `src/components/home/TimeoutAlertModal.tsx` e integrá-lo na Home (`src/app/(authenticated)/page.tsx`):**
   - Receber `alerta: TimeoutAlert | null` e `onConfirmed: () => void`.
   - Quando `alerta !== null`:
     - Abrir `Dialog` Shadcn de alta prioridade (`open={true}`, bloqueando fechamento acidental por clique fora `onPointerDownOutside={(e) => e.preventDefault()}` e `Escape`, exigindo clique explícito em **`Entendi`**).

@@ -1,7 +1,7 @@
 substitutions:
   _REGION: southamerica-east1
   _REPO: cuiudo-repo
-  _APP_VERSION: "0.1.0"
+  _APP_VERSION: "0.1.6"
   _BACKEND_SERVICE: cuiudo-backend
   _FRONTEND_SERVICE: cuiudo-frontend
   _ENV_FILE_BACKEND: codebase/backend/.env.prod

@@ -68,4 +68,15 @@ class StudySliceCalculatorTest {
         assertThat(slices).containsExactly(
                 new DailySliceDelta(java.time.LocalDate.parse("2026-12-10"), 45));
     }
+    @Test
+    void respectsConfiguredSessionLimitWhenDifferentFromDefault() {
+        Instant started = Instant.parse("2026-12-10T13:00:00Z");
+
+        List<DailySliceDelta> slices = calculator.calculateSlices(
+                started, started, started.plusSeconds(15 * 60L), 0, 10);
+
+        assertThat(slices).containsExactly(
+                new DailySliceDelta(java.time.LocalDate.parse("2026-12-10"), 10));
+    }
+
 }

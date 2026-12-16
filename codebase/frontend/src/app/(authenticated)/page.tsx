@@ -11,6 +11,7 @@ import { OffensiveCalendar } from "@/components/home/OffensiveCalendar";
 import { OnlineStudentsSection } from "@/components/home/OnlineStudentsSection";
 import { StartStudyModal } from "@/components/home/StartStudyModal";
 import { StatusBanners } from "@/components/home/StatusBanners";
+import { TimeoutAlertModal } from "@/components/home/TimeoutAlertModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/lib/api-client";
 import type { DashboardData } from "@/types/api";
@@ -78,7 +79,7 @@ export default function HomePage() {
 
   return (
     <>
-      <StatusBanners user={data.usuario} activeSession={activeSession} onStopStudy={handleStopStudy} stopping={stopping} />
+      <StatusBanners user={data.usuario} activeSession={activeSession} onStopStudy={handleStopStudy} onRefreshDashboard={refreshDashboard} stopping={stopping} />
       <Card className="rounded-xl border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-12">
           <div className="md:col-span-6">
@@ -99,6 +100,7 @@ export default function HomePage() {
         />
       </Card>
       <StartStudyModal open={modalOpen} onOpenChange={setModalOpen} onRefreshDashboard={refreshDashboard} />
+      <TimeoutAlertModal alerta={data.alertaTimeoutPendente} onConfirmed={refreshDashboard} />
     </>
   );
 }

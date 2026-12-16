@@ -13,7 +13,7 @@
 
     <groupId>br.com.cuiudo</groupId>
     <artifactId>desafio-cuiudo-backend</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.6</version>
     <name>desafio-cuiudo-backend</name>
     <description>API inicial do Desafio Cuiudo.</description>
 

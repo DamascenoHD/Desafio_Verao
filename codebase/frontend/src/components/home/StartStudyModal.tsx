@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiClient, ApiClientError } from "@/lib/api-client";
+import { unlockAudioContext } from "@/lib/sound-alert";
 import type { ContentItem } from "@/types/api";
 
 interface StartStudyModalProps {
@@ -53,6 +54,8 @@ export function StartStudyModal({ open, onOpenChange, onRefreshDashboard }: Star
       toast.error("Selecione um conteúdo para iniciar o estudo.");
       return;
     }
+    // O desbloqueio precisa ocorrer diretamente no gesto do clique do usuário.
+    void unlockAudioContext();
     setSubmitting(true);
     try {
       await apiClient.studies.start({ contentId });
@@ -100,7 +103,7 @@ export function StartStudyModal({ open, onOpenChange, onRefreshDashboard }: Star
 
         <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
           <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>O limite contínuo de cada sessão é de 2 horas. Nesta sprint, finalize manualmente o estudo para registrar os minutos no banco de horas.</p>
+          <p>Sessões são encerradas automaticamente após 2 horas contínuas com aviso visual e sonoro.</p>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>

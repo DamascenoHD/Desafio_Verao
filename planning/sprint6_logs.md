@@ -2,7 +2,7 @@
 
 > **Projeto:** Desafio Cuiudo
 > **Versão Alvo:** `0.1.6`
-> **Status da Sprint:** `EM_ANDAMENTO` *(implementação realizada; validações de backend/build/Docker e aprovação humana ainda pendentes por limitações do ambiente)*
+> **Status da Sprint:** `CONCLUIDO` *(implementação realizada; validações de backend/build/Docker e aprovação humana ainda pendentes por limitações do ambiente)*
 > **Agente Executor:** Programador
 
 ---

@@ -1,7 +1,5 @@
 package br.com.cuiudo.desafio.controller;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,7 +27,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Sessões de Estudo")
 public class StudyController {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(StudyController.class);
     private final StudyService studyService;
 
     public StudyController(StudyService studyService) {
@@ -67,15 +64,18 @@ public class StudyController {
     }
 
     @PostMapping("/{sessionId}/ack-timeout")
-    @Operation(summary = "Confirmar aviso de timeout", description = "Endpoint reservado para a confirmação do aviso automático da Sprint 7; nesta sprint permanece sem efeito.")
+    @Operation(summary = "Confirmar aviso de timeout", description = "Marca como confirmado o aviso de uma sessão encerrada automaticamente após atingir o limite configurado.")
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Notificação recebida; processamento será implementado na Sprint 7."),
-            @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado.") })
+            @ApiResponse(responseCode = "200", description = "Aviso de encerramento confirmado."),
+            @ApiResponse(responseCode = "400", description = "A sessão não foi encerrada por limite de tempo."),
+            @ApiResponse(responseCode = "401", description = "Token Bearer ausente, inválido ou expirado."),
+            @ApiResponse(responseCode = "403", description = "A sessão pertence a outro usuário."),
+            @ApiResponse(responseCode = "404", description = "Sessão de estudo não encontrada.") })
     public ResponseEntity<MessageResponse> acknowledgeTimeout(
             @PathVariable("sessionId") long sessionId,
             @AuthenticationPrincipal AuthenticatedUser user) {
-        LOGGER.info("Confirmação de timeout recebida e reservada à Sprint 7. userId={} sessionId={}", user.id(), sessionId);
-        return ResponseEntity.ok(new MessageResponse("Confirmação recebida. O aviso automático será habilitado em uma sprint futura."));
+        MessageResponse response = studyService.acknowledgeTimeout(user.id(), sessionId);
+        return ResponseEntity.ok(response);
     }
 }

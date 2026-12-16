@@ -1,3 +1,8 @@
+app:
+  study:
+    max-session-minutes: ${APP_STUDY_MAX_SESSION_MINUTES:120}
+    timeout-check-ms: ${APP_STUDY_TIMEOUT_CHECK_MS:30000}
+
 spring:
   application:
     name: desafio-cuiudo-backend
