@@ -20,14 +20,24 @@ const statusClasses: Record<CalendarDayStatus, string> = {
   NEUTRO: "border-slate-200 bg-slate-100 text-slate-500",
   EM_ABERTO: "border-2 border-dashed border-red-700 bg-white font-bold text-slate-900",
 };
-const statusDescriptions: Record<CalendarDayStatus, string> = {
-  VERDE: "Meta cumprida",
-  AMARELO: "Coberto pelo banco de horas",
-  VERMELHO: "Bloqueio de ofensiva gasto",
-  CAVEIRA: "Desafio perdido neste dia",
-  NEUTRO: "Dia sem desconto",
-  EM_ABERTO: "Dia atual em andamento",
-};
+
+function tooltipDescription(day: CalendarDay): string {
+  const studied = formatMinutesToHoursMinutes(day.minutosEstudados);
+  switch (day.status) {
+    case "VERDE":
+      return `Meta cumprida: ${studied} estudados`;
+    case "AMARELO":
+      return `Coberto pelo banco de horas (${studied} estudados)`;
+    case "VERMELHO":
+      return "Bloqueio de ofensiva gasto (-2h sem saldo)";
+    case "CAVEIRA":
+      return "Desafio perdido neste dia (saldo negativo sem bloqueio)";
+    case "NEUTRO":
+      return "Dia sem desconto (fim de semana / pré-início)";
+    case "EM_ABERTO":
+      return `Dia atual em andamento (${studied} até agora)`;
+  }
+}
 
 function statusIcon(day: CalendarDay) {
   if (day.status === "VERDE") return <Check className="h-3 w-3" />;
@@ -73,7 +83,7 @@ export function OffensiveCalendar({ calendar, blocks, onMonthChange }: Offensive
           const status = dayData?.status ?? "NEUTRO";
           const dateString = `${calendar.ano}-${String(calendar.mes).padStart(2, "0")}-${String(cell.number).padStart(2, "0")}`;
           const detail = dayData
-            ? `${formatDatePTBR(dayData.data)} · ${statusDescriptions[dayData.status]} · ${formatMinutesToHoursMinutes(dayData.minutosEstudados)} estudados`
+            ? `${formatDatePTBR(dayData.data)} · ${tooltipDescription(dayData)}`
             : `${formatDatePTBR(dateString)} · Sem registro de estudo`;
           return (
             <Tooltip key={dateString}>

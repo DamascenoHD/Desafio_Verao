@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { AlertCircle, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -22,12 +22,19 @@ export default function HomePage() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [modalOpen, setModalOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const { refreshUser } = useAuth();
+  const { user: authUser, refreshUser, syncUser } = useAuth();
   const { data, error, isLoading, mutate } = useSWR<DashboardData>(
     ["dashboard", year, month],
     () => apiClient.dashboard.get(year, month),
     { refreshInterval: 15_000, revalidateOnFocus: true },
   );
+
+  useEffect(() => {
+    if (!data?.usuario || !authUser || authUser.id !== data.usuario.id) return;
+    if (authUser.status !== data.usuario.status || authUser.bloqueios !== data.usuario.bloqueios) {
+      syncUser(data.usuario);
+    }
+  }, [data?.usuario, authUser, syncUser]);
 
   async function handleStopStudy() {
     setStopping(true);

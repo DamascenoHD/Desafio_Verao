@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
@@ -66,26 +67,50 @@ public class StudyTimeoutService {
         this.sessionTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /**
-     * Encerra as sessões vencidas. O lock serializa o scheduler e os catch-ups
-     * concorrentes; cada sessão é confirmada em uma transação independente.
-     */
+    /** Encerra as sessões cujo limite de duas horas venceu até o instante atual. */
     public int processExpiredSessions() {
+        return processExpiredSessionsUpTo(Instant.now(clock));
+    }
+
+    /**
+     * Encerra sessões cujo limite de duas horas já venceu no instante de referência.
+     * Fora de um fechamento diário, cada sessão é confirmada em transação própria
+     * para não manter uma leitura SQLite aberta durante as gravações.
+     */
+    public int processExpiredSessionsUpTo(Instant referenceTime) {
+        return processExpiredSessionsUpTo(referenceTime, false);
+    }
+
+    /**
+     * Variante usada exclusivamente pelo fechamento diário: executa todas as
+     * alterações na transação SQLite já aberta por DailyClosingService, garantindo
+     * que o fechamento do dia e os timeouts componham uma única unidade atômica.
+     */
+    int processExpiredSessionsUpToWithinCurrentTransaction(Instant referenceTime) {
+        return processExpiredSessionsUpTo(referenceTime, true);
+    }
+
+    private int processExpiredSessionsUpTo(Instant referenceTime, boolean withinCurrentTransaction) {
+        Objects.requireNonNull(referenceTime, "referenceTime é obrigatório");
         processingLock.lock();
         try {
-            Instant now = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS);
-            Instant cutoff = now.minus(maxSessionMinutes, ChronoUnit.MINUTES);
-            // A consulta é executada sem transação externa para não manter um read lock
-            // SQLite enquanto cada encerramento grava em sua própria transação.
-            List<StudySession> expiredSessions = candidateQueryTransaction.execute(
-                    status -> studySessionRepository.findExpiredActiveSessions(cutoff.toString()));
+            Instant updatedAt = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS);
+            Instant cutoff = referenceTime.minus(maxSessionMinutes, ChronoUnit.MINUTES);
+            // Na rotina diária, leitura e gravações permanecem na mesma transação.
+            // Nos demais fluxos, a consulta fica fora das transações de escrita.
+            List<StudySession> expiredSessions = withinCurrentTransaction
+                    ? studySessionRepository.findExpiredActiveSessions(cutoff.toString())
+                    : candidateQueryTransaction.execute(
+                            status -> studySessionRepository.findExpiredActiveSessions(cutoff.toString()));
             if (expiredSessions == null || expiredSessions.isEmpty()) {
                 return 0;
             }
 
             int finishedCount = 0;
             for (StudySession session : expiredSessions) {
-                Boolean finished = sessionTransaction.execute(status -> finishExpiredSession(session, now));
+                Boolean finished = withinCurrentTransaction
+                        ? finishExpiredSession(session, updatedAt)
+                        : sessionTransaction.execute(status -> finishExpiredSession(session, updatedAt));
                 if (Boolean.TRUE.equals(finished)) {
                     finishedCount++;
                 }

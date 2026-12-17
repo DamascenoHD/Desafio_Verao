@@ -49,6 +49,29 @@ public class StudySessionRepository {
                 """, sessionMapper, cutoffIsoUtc);
     }
 
+    public List<StudySession> findActiveSessionsWithCheckpointBefore(String cutoffIsoUtc) {
+        return jdbcTemplate.query("""
+                SELECT id, user_id, content_id, started_at, last_checkpoint_at, ended_at,
+                       status, total_credited_minutes, timeout_notified
+                  FROM study_sessions
+                 WHERE status = 'EM_ANDAMENTO'
+                   AND started_at < ?
+                   AND last_checkpoint_at < ?
+                 ORDER BY started_at ASC
+                """, sessionMapper, cutoffIsoUtc, cutoffIsoUtc);
+    }
+
+    public int updateCheckpoint(Long sessionId, String newLastCheckpointIso,
+            int newTotalCreditedMinutes, String updatedAtIso) {
+        return jdbcTemplate.update("""
+                UPDATE study_sessions
+                   SET last_checkpoint_at = ?,
+                       total_credited_minutes = ?,
+                       updated_at = ?
+                 WHERE id = ? AND status = 'EM_ANDAMENTO'
+                """, newLastCheckpointIso, newTotalCreditedMinutes, updatedAtIso, sessionId);
+    }
+
     public Optional<PendingTimeoutAlert> findPendingTimeoutAlertByUserId(Long userId) {
         return jdbcTemplate.query("""
                 SELECT ss.id AS session_id, c.name AS content_name, ss.total_credited_minutes

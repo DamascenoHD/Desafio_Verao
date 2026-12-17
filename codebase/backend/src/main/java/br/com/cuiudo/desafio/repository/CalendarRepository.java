@@ -38,6 +38,18 @@ public class CalendarRepository {
                 """, rowMapper, userId, monthStart, monthEnd);
     }
 
+    public void insertDailyStatus(Long userId, String referenceDate, int studiedNetMinutes,
+            int deductedMinutes, int blockConsumed, String calendarStatus,
+            int closingBalanceMinutes, String closedAtIso) {
+        jdbcTemplate.update("""
+                INSERT INTO daily_calendar_status (
+                    user_id, reference_date, studied_net_minutes, deducted_minutes,
+                    block_consumed, calendar_status, closing_balance_minutes, closed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, userId, referenceDate, studiedNetMinutes, deductedMinutes,
+                blockConsumed, calendarStatus, closingBalanceMinutes, closedAtIso);
+    }
+
     private CalendarStatusEntry mapEntry(ResultSet resultSet, int rowNumber) throws SQLException {
         return new CalendarStatusEntry(
                 LocalDate.parse(resultSet.getString("reference_date")),

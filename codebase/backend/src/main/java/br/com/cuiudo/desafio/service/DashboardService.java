@@ -38,11 +38,14 @@ import br.com.cuiudo.desafio.repository.UserRepository;
 @Service
 public class DashboardService {
 
+    private static final int DAILY_GOAL_MINUTES = 120;
+
     private final UserRepository userRepository;
     private final StudySessionRepository studySessionRepository;
     private final StudySliceRepository studySliceRepository;
     private final CalendarRepository calendarRepository;
     private final StudySliceCalculator studySliceCalculator;
+    private final DailyClosingService dailyClosingService;
     private final StudyTimeoutService studyTimeoutService;
     private final Clock clock;
     private final int maxSessionMinutes;
@@ -53,6 +56,7 @@ public class DashboardService {
             StudySliceRepository studySliceRepository,
             CalendarRepository calendarRepository,
             StudySliceCalculator studySliceCalculator,
+            DailyClosingService dailyClosingService,
             StudyTimeoutService studyTimeoutService,
             Clock clock,
             @Value("${app.study.max-session-minutes:120}") int maxSessionMinutes) {
@@ -61,6 +65,7 @@ public class DashboardService {
         this.studySliceRepository = studySliceRepository;
         this.calendarRepository = calendarRepository;
         this.studySliceCalculator = studySliceCalculator;
+        this.dailyClosingService = dailyClosingService;
         this.studyTimeoutService = studyTimeoutService;
         this.clock = clock;
         if (maxSessionMinutes <= 0) {
@@ -71,7 +76,9 @@ public class DashboardService {
 
     @Transactional
     public DashboardResponse getDashboard(Long userId, Integer year, Integer month) {
-        // A leitura da Home também recupera sessões expiradas durante períodos ociosos.
+        // Fecha primeiro os dias pendentes para aplicar bloqueios/eliminações antes da Home.
+        dailyClosingService.runPendingDailyClosings();
+        // Depois, recupera sessões cujo limite de duas horas venceu durante períodos ociosos.
         studyTimeoutService.processExpiredSessions();
 
         Instant now = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS);
@@ -121,7 +128,7 @@ public class DashboardService {
             if (date.equals(today) && "ATIVO".equals(user.status())) {
                 int studiedToday = studySliceRepository.sumNetMinutesByUserAndDate(userId, today.toString());
                 studiedToday += uncheckpointedMinutesForDate(ownActiveSession, now, today);
-                String status = studiedToday >= maxSessionMinutes ? "VERDE" : "EM_ABERTO";
+                String status = studiedToday >= DAILY_GOAL_MINUTES ? "VERDE" : "EM_ABERTO";
                 calendarDays.add(new CalendarDayResponse(date, status, studiedToday, false));
             } else {
                 calendarDays.add(new CalendarDayResponse(date, "NEUTRO", 0, false));

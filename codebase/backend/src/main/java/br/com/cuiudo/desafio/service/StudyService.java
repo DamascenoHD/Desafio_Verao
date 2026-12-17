@@ -41,6 +41,7 @@ public class StudyService {
     private final StudySliceRepository studySliceRepository;
     private final LedgerRepository ledgerRepository;
     private final StudySliceCalculator studySliceCalculator;
+    private final DailyClosingService dailyClosingService;
     private final StudyTimeoutService studyTimeoutService;
     private final Clock clock;
     private final int maxSessionMinutes;
@@ -52,6 +53,7 @@ public class StudyService {
             StudySliceRepository studySliceRepository,
             LedgerRepository ledgerRepository,
             StudySliceCalculator studySliceCalculator,
+            DailyClosingService dailyClosingService,
             StudyTimeoutService studyTimeoutService,
             Clock clock,
             @Value("${app.study.max-session-minutes:120}") int maxSessionMinutes) {
@@ -61,6 +63,7 @@ public class StudyService {
         this.studySliceRepository = studySliceRepository;
         this.ledgerRepository = ledgerRepository;
         this.studySliceCalculator = studySliceCalculator;
+        this.dailyClosingService = dailyClosingService;
         this.studyTimeoutService = studyTimeoutService;
         this.clock = clock;
         if (maxSessionMinutes <= 0) {
@@ -71,6 +74,7 @@ public class StudyService {
 
     @Transactional
     public StartStudyResponse startStudy(Long userId, StartStudyRequest request) {
+        dailyClosingService.runPendingDailyClosings();
         // Catch-up antes da verificação de unicidade libera o usuário cuja sessão venceu.
         studyTimeoutService.processExpiredSessions();
 
@@ -116,6 +120,7 @@ public class StudyService {
 
     @Transactional
     public StopStudyResponse stopStudy(Long userId) {
+        dailyClosingService.runPendingDailyClosings();
         // O catch-up também prevalece sobre o encerramento manual no instante do limite.
         studyTimeoutService.processExpiredSessions();
         ActiveStudySession session = studySessionRepository.findActiveByUserId(userId).orElse(null);

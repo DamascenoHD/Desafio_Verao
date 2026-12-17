@@ -22,6 +22,7 @@ type AuthContextValue = {
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<UserSummary | null>;
+  syncUser: (currentUser: UserSummary) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -59,6 +60,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw error;
     }
   }, [clearSession, router]);
+
+  const syncUser = useCallback((currentUser: UserSummary) => {
+    setUser((previousUser) => {
+      if (!previousUser || previousUser.id !== currentUser.id) return previousUser;
+      if (previousUser.status === currentUser.status && previousUser.bloqueios === currentUser.bloqueios) {
+        return previousUser;
+      }
+      return currentUser;
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -115,7 +126,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     logout,
     refreshUser,
-  }), [user, token, isLoading, login, logout, refreshUser]);
+    syncUser,
+  }), [user, token, isLoading, login, logout, refreshUser, syncUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,0 +1,4 @@
+services:
+  backend:
+    environment:
+      SQLITE_DB_PATH: /data/sprint8-validation.db

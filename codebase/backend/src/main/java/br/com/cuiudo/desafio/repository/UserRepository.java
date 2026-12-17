@@ -35,6 +35,52 @@ public class UserRepository {
                 rowMapper, id).stream().findFirst();
     }
 
+    /**
+     * Retorna o instante de cadastro mais antigo de um participante não isento.
+     * O resultado é usado como limite inicial do catch-up quando ainda não há
+     * nenhum fechamento registrado.
+     */
+    public Optional<String> findEarliestNonExemptStudentCreatedAt() {
+        String createdAt = jdbcTemplate.queryForObject("""
+                SELECT MIN(created_at)
+                  FROM users
+                 WHERE is_challenge_exempt = 0
+                   AND deleted_at IS NULL
+                """, String.class);
+        return Optional.ofNullable(createdAt);
+    }
+
+    /**
+     * Busca alunos ativos que já existiam no instante de corte do dia fechado.
+     * O corte é a meia-noite seguinte em America/Sao_Paulo, convertido para UTC.
+     */
+    public List<UserAccount> findActiveChallengeStudentsCreatedOnOrBefore(String cutoffEndOfDayUtcIso) {
+        return jdbcTemplate.query("""
+                SELECT *
+                  FROM users
+                 WHERE role = 'STUDENT'
+                   AND is_challenge_exempt = 0
+                   AND status = 'ATIVO'
+                   AND deleted_at IS NULL
+                   AND created_at < ?
+                 ORDER BY id ASC
+                """, rowMapper, cutoffEndOfDayUtcIso);
+    }
+
+    public int updateAfterDailyClosing(Long userId, int balanceMinutes, int blockCards, String status,
+            String eliminatedAt, String nextBlockGrantDate, String updatedAtIso) {
+        return jdbcTemplate.update("""
+                UPDATE users
+                   SET balance_minutes = ?,
+                       block_cards = ?,
+                       status = ?,
+                       eliminated_at = ?,
+                       next_block_grant_date = ?,
+                       updated_at = ?
+                 WHERE id = ? AND deleted_at IS NULL
+                """, balanceMinutes, blockCards, status, eliminatedAt, nextBlockGrantDate, updatedAtIso, userId);
+    }
+
     public boolean existsActiveByUsernameIgnoreCase(String username) {
         Integer exists = jdbcTemplate.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND deleted_at IS NULL)",
@@ -121,11 +167,15 @@ public class UserRepository {
     }
 
     public int closeActiveSessionByAdmin(Long userId, String endedAt) {
+        return closeActiveSessionByAdmin(userId, endedAt, endedAt);
+    }
+
+    public int closeActiveSessionByAdmin(Long userId, String endedAt, String updatedAt) {
         return jdbcTemplate.update("""
                 UPDATE study_sessions
                    SET status = 'FINALIZADA_ADMIN', ended_at = ?, last_checkpoint_at = ?, updated_at = ?
                  WHERE user_id = ? AND status = 'EM_ANDAMENTO'
-                """, endedAt, endedAt, endedAt, userId);
+                """, endedAt, endedAt, updatedAt, userId);
     }
 
     private UserAccount mapUser(ResultSet rs, int rowNumber) throws SQLException {

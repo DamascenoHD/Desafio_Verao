@@ -127,7 +127,7 @@ export function StatusBanners({
           <div>
             <h2 className="font-semibold">Você foi eliminado do desafio</h2>
             <p className="mt-1 text-sm leading-relaxed text-slate-200">
-              Seu banco de horas ficou negativo sem bloqueios disponíveis em {formatDatePTBR(user.dataEliminacao ?? new Date().toISOString())}. Você pode continuar acompanhando seu histórico e os colegas estudando, mas não pode mais iniciar novos estudos.
+              Seu banco de horas ficou negativo sem bloqueios disponíveis em {user.dataEliminacao ? formatDatePTBR(user.dataEliminacao) : "data não informada"}. Você pode continuar acompanhando seu histórico e os colegas estudando, mas não pode mais iniciar novos estudos.
             </p>
           </div>
         </section>

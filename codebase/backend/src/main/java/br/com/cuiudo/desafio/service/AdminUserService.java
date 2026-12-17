@@ -28,16 +28,20 @@ public class AdminUserService {
     private final LedgerRepository ledgerRepository;
     private final AuditRepository auditRepository;
     private final PasswordEncoder passwordEncoder;
+    private final DailyClosingService dailyClosingService;
 
     public AdminUserService(UserRepository userRepository, LedgerRepository ledgerRepository,
-            AuditRepository auditRepository, PasswordEncoder passwordEncoder) {
+            AuditRepository auditRepository, PasswordEncoder passwordEncoder,
+            DailyClosingService dailyClosingService) {
         this.userRepository = userRepository;
         this.ledgerRepository = ledgerRepository;
         this.auditRepository = auditRepository;
         this.passwordEncoder = passwordEncoder;
+        this.dailyClosingService = dailyClosingService;
     }
 
     public List<UserSummaryResponse> listUsers(String status, String search) {
+        dailyClosingService.runPendingDailyClosings();
         return userRepository.findAllActiveFiltered(status, search).stream()
                 .map(UserSummaryMapper::toResponse).toList();
     }
@@ -90,6 +94,7 @@ public class AdminUserService {
 
     @Transactional
     public ReactivateUserResponse reactivateUser(Long targetUserId, ReactivateUserRequest request, Long adminId) {
+        dailyClosingService.runPendingDailyClosings();
         UserAccount target = findUser(targetUserId);
         if (!"ELIMINADO".equals(target.status())) {
             throw ApiException.badRequest("ESTADO_INVALIDO", "Apenas usuários eliminados podem ser reativados.");
@@ -128,6 +133,7 @@ public class AdminUserService {
 
     @Transactional
     public GrantBlocksResponse grantBlockCards(Long targetUserId, GrantBlocksRequest request, Long adminId) {
+        dailyClosingService.runPendingDailyClosings();
         UserAccount target = findUser(targetUserId);
         if (!"STUDENT".equals(target.role()) || target.challengeExempt()) {
             throw ApiException.badRequest("USUARIO_ISENTO", "Não é permitido conceder bloqueios a este usuário.");
