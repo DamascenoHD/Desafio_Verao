@@ -7,9 +7,12 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -17,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import br.com.cuiudo.desafio.domain.ActiveStudySession;
 import br.com.cuiudo.desafio.domain.CalendarStatusEntry;
+import br.com.cuiudo.desafio.domain.ChallengeStudentRanking;
 import br.com.cuiudo.desafio.domain.DailySliceDelta;
+import br.com.cuiudo.desafio.domain.EliminatedChallengeStudent;
 import br.com.cuiudo.desafio.domain.OnlineStudySession;
 import br.com.cuiudo.desafio.domain.TopContentAggregate;
 import br.com.cuiudo.desafio.domain.UserAccount;
@@ -26,6 +31,9 @@ import br.com.cuiudo.desafio.dto.dashboard.ActiveSessionResponse;
 import br.com.cuiudo.desafio.dto.dashboard.CalendarDayResponse;
 import br.com.cuiudo.desafio.dto.dashboard.CalendarMonthResponse;
 import br.com.cuiudo.desafio.dto.dashboard.DashboardResponse;
+import br.com.cuiudo.desafio.dto.dashboard.DailyGoalAchieverResponse;
+import br.com.cuiudo.desafio.dto.dashboard.EliminatedStudentResponse;
+import br.com.cuiudo.desafio.dto.dashboard.HourBankRankingResponse;
 import br.com.cuiudo.desafio.dto.dashboard.OnlineStudentResponse;
 import br.com.cuiudo.desafio.dto.dashboard.TopContentResponse;
 import br.com.cuiudo.desafio.dto.dashboard.TimeoutAlertResponse;
@@ -140,6 +148,14 @@ public class DashboardService {
         List<OnlineStudentResponse> onlineStudents = toOnlineStudentResponses(
                 studySessionRepository.findAllActiveWithUserAndContent(), now);
 
+        List<ChallengeStudentRanking> activeChallengeStudents =
+                userRepository.findActiveChallengeStudentsForRanking();
+        List<HourBankRankingResponse> hourBankRanking = toHourBankRankingResponses(activeChallengeStudents);
+        List<DailyGoalAchieverResponse> dailyGoalAchievers = toDailyGoalAchieverResponses(
+                activeChallengeStudents, today, now);
+        List<EliminatedStudentResponse> eliminatedStudents = toEliminatedStudentResponses(
+                userRepository.findEliminatedChallengeStudents());
+
         UserSummaryResponse userSummary = UserSummaryMapper.toResponse(user);
         return new DashboardResponse(
                 userSummary,
@@ -147,7 +163,76 @@ public class DashboardService {
                 pendingTimeoutAlert,
                 new CalendarMonthResponse(selectedYear, selectedMonth, List.copyOf(calendarDays)),
                 topContents,
-                onlineStudents);
+                onlineStudents,
+                dailyGoalAchievers,
+                hourBankRanking,
+                eliminatedStudents);
+    }
+
+    private List<HourBankRankingResponse> toHourBankRankingResponses(
+            List<ChallengeStudentRanking> students) {
+        List<HourBankRankingResponse> result = new ArrayList<>(students.size());
+        int position = 1;
+        for (ChallengeStudentRanking student : students) {
+            result.add(new HourBankRankingResponse(
+                    position++,
+                    student.userId(),
+                    student.displayName(),
+                    student.balanceMinutes(),
+                    TimeFormatUtils.formatHoursMinutes(student.balanceMinutes()),
+                    student.blockCards()));
+        }
+        return List.copyOf(result);
+    }
+
+    private List<DailyGoalAchieverResponse> toDailyGoalAchieverResponses(
+            List<ChallengeStudentRanking> activeStudents, LocalDate today, Instant now) {
+        Map<Long, Integer> minutesByUser = new HashMap<>(
+                studySliceRepository.findNetMinutesByDateForActiveChallengeStudents(today.toString()));
+        Map<Long, Integer> pendingMinutesByUser = new HashMap<>();
+        Set<Long> studyingNowIds = new HashSet<>();
+
+        for (ActiveStudySession session : studySessionRepository.findActiveSessionsForActiveChallengeStudents()) {
+            studyingNowIds.add(session.userId());
+            for (DailySliceDelta slice : studySliceCalculator.calculateSlices(
+                    session.startedAt(), session.lastCheckpointAt(), now,
+                    session.totalCreditedMinutes(), maxSessionMinutes)) {
+                if (today.equals(slice.referenceDate())) {
+                    pendingMinutesByUser.merge(session.userId(), slice.deltaMinutes(), Integer::sum);
+                }
+            }
+        }
+
+        List<DailyGoalAchieverResponse> result = new ArrayList<>();
+        for (ChallengeStudentRanking student : activeStudents) {
+            int totalMinutesToday = minutesByUser.getOrDefault(student.userId(), 0)
+                    + pendingMinutesByUser.getOrDefault(student.userId(), 0);
+            if (totalMinutesToday >= DAILY_GOAL_MINUTES) {
+                result.add(new DailyGoalAchieverResponse(
+                        student.userId(),
+                        student.displayName(),
+                        totalMinutesToday,
+                        TimeFormatUtils.formatHoursMinutes(totalMinutesToday),
+                        studyingNowIds.contains(student.userId())));
+            }
+        }
+
+        result.sort(Comparator
+                .comparingInt(DailyGoalAchieverResponse::minutosEstudadosHoje).reversed()
+                .thenComparing(DailyGoalAchieverResponse::nomeExibicao, String.CASE_INSENSITIVE_ORDER));
+        return List.copyOf(result);
+    }
+
+    private List<EliminatedStudentResponse> toEliminatedStudentResponses(
+            List<EliminatedChallengeStudent> students) {
+        return students.stream()
+                .map(student -> new EliminatedStudentResponse(
+                        student.userId(),
+                        student.displayName(),
+                        student.eliminatedAt(),
+                        student.balanceMinutes(),
+                        TimeFormatUtils.formatHoursMinutes(student.balanceMinutes())))
+                .toList();
     }
 
     private ActiveSessionResponse toActiveSessionResponse(ActiveStudySession session, Instant now) {

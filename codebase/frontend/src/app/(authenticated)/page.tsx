@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import useSWR from "swr";
-import { AlertCircle, LoaderCircle } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CommunityTablesSection } from "@/components/home/CommunityTablesSection";
 import { HourBankAndTopContents } from "@/components/home/HourBankAndTopContents";
 import { OffensiveCalendar } from "@/components/home/OffensiveCalendar";
 import { OnlineStudentsSection } from "@/components/home/OnlineStudentsSection";
@@ -65,7 +66,53 @@ export default function HomePage() {
   }
 
   if (isLoading) {
-    return <div className="flex min-h-[55vh] items-center justify-center gap-2 text-sm text-slate-500"><LoaderCircle className="h-5 w-5 animate-spin" />Carregando seu painel...</div>;
+    return (
+      <main className="space-y-6" aria-busy="true" aria-label="Carregando painel">
+        <p className="sr-only">Carregando seu painel...</p>
+        <Card className="animate-pulse rounded-xl border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="space-y-4">
+              <div className="h-6 w-40 rounded bg-slate-200" />
+              <div className="grid grid-cols-7 gap-2">
+                {Array.from({ length: 35 }, (_, index) => <div key={index} className="aspect-square rounded bg-slate-100" />)}
+              </div>
+            </div>
+            <div className="space-y-4">
+              <div className="h-4 w-32 rounded bg-slate-200" />
+              <div className="h-24 rounded-lg bg-slate-100" />
+              <div className="h-4 w-48 rounded bg-slate-200" />
+              <div className="space-y-2">
+                <div className="h-10 rounded bg-slate-100" />
+                <div className="h-10 rounded bg-slate-100" />
+                <div className="h-10 rounded bg-slate-100" />
+              </div>
+            </div>
+          </div>
+          <div className="my-6 border-t-2 border-dashed border-slate-200" />
+          <div className="space-y-3">
+            <div className="h-6 w-48 rounded bg-slate-200" />
+            <div className="h-12 rounded-lg bg-slate-100" />
+            <div className="h-12 rounded-lg bg-slate-100" />
+          </div>
+        </Card>
+        <div className="space-y-6">
+          {Array.from({ length: 3 }, (_, index) => (
+            <Card key={index} className="animate-pulse rounded-xl border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="h-6 w-64 max-w-[70%] rounded bg-slate-200" />
+                <div className="h-6 w-20 rounded-full bg-slate-100" />
+              </div>
+              <div className="mb-4 h-4 w-72 max-w-full rounded bg-slate-100" />
+              <div className="space-y-2">
+                <div className="h-11 rounded bg-slate-100" />
+                <div className="h-11 rounded bg-slate-100" />
+                <div className="h-11 rounded bg-slate-100" />
+              </div>
+            </Card>
+          ))}
+        </div>
+      </main>
+    );
   }
 
   if (error || !data) {
@@ -106,6 +153,12 @@ export default function HomePage() {
           stopping={stopping}
         />
       </Card>
+      <CommunityTablesSection
+        cuiudosMetaHoje={data.cuiudosMetaHoje}
+        rankingBancoHoras={data.rankingBancoHoras}
+        cuiudosFracotes={data.cuiudosFracotes}
+        currentUserId={data.usuario.id}
+      />
       <StartStudyModal open={modalOpen} onOpenChange={setModalOpen} onRefreshDashboard={refreshDashboard} />
       <TimeoutAlertModal alerta={data.alertaTimeoutPendente} onConfirmed={refreshDashboard} />
     </>

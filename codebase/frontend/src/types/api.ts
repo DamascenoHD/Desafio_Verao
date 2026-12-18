@@ -92,6 +92,28 @@ export interface OnlineStudent {
   minutosDecorridos: number;
   tempoFormatado: string;
 }
+export interface DailyGoalAchiever {
+  usuarioId: number;
+  nomeExibicao: string;
+  minutosEstudadosHoje: number;
+  tempoFormatado: string;
+  estudandoAgora: boolean;
+}
+export interface HourBankRankingItem {
+  posicao: number;
+  usuarioId: number;
+  nomeExibicao: string;
+  saldoMinutos: number;
+  saldoFormatado: string;
+  bloqueios: number;
+}
+export interface EliminatedStudentItem {
+  usuarioId: number;
+  nomeExibicao: string;
+  dataEliminacao: string | null;
+  saldoMinutos: number;
+  saldoFormatado: string;
+}
 export interface DashboardData {
   usuario: UserSummary;
   sessaoAtiva: ActiveSession | null;
@@ -99,6 +121,9 @@ export interface DashboardData {
   calendario: CalendarMonth;
   topConteudos: TopContent[];
   alunosOnline: OnlineStudent[];
+  cuiudosMetaHoje: DailyGoalAchiever[];
+  rankingBancoHoras: HourBankRankingItem[];
+  cuiudosFracotes: EliminatedStudentItem[];
 }
 export interface ContentItem {
   id: number;

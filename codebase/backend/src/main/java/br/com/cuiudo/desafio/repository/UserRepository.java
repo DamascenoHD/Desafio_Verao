@@ -11,6 +11,8 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import br.com.cuiudo.desafio.domain.UserAccount;
+import br.com.cuiudo.desafio.domain.ChallengeStudentRanking;
+import br.com.cuiudo.desafio.domain.EliminatedChallengeStudent;
 
 @Repository
 public class UserRepository {
@@ -79,6 +81,40 @@ public class UserRepository {
                        updated_at = ?
                  WHERE id = ? AND deleted_at IS NULL
                 """, balanceMinutes, blockCards, status, eliminatedAt, nextBlockGrantDate, updatedAtIso, userId);
+    }
+
+    /** Alunos ativos e não isentos, na ordem do ranking de banco de horas. */
+    public List<ChallengeStudentRanking> findActiveChallengeStudentsForRanking() {
+        return jdbcTemplate.query("""
+                SELECT id, display_name, balance_minutes, block_cards
+                  FROM users
+                 WHERE role = 'STUDENT'
+                   AND is_challenge_exempt = 0
+                   AND status = 'ATIVO'
+                   AND deleted_at IS NULL
+                 ORDER BY balance_minutes DESC, block_cards DESC, display_name COLLATE NOCASE ASC
+                """, (rs, rowNumber) -> new ChallengeStudentRanking(
+                rs.getLong("id"),
+                rs.getString("display_name"),
+                rs.getInt("balance_minutes"),
+                rs.getInt("block_cards")));
+    }
+
+    /** Alunos eliminados e não removidos, da eliminação mais recente para a mais antiga. */
+    public List<EliminatedChallengeStudent> findEliminatedChallengeStudents() {
+        return jdbcTemplate.query("""
+                SELECT id, display_name, eliminated_at, balance_minutes
+                  FROM users
+                 WHERE role = 'STUDENT'
+                   AND is_challenge_exempt = 0
+                   AND status = 'ELIMINADO'
+                   AND deleted_at IS NULL
+                 ORDER BY eliminated_at DESC, display_name COLLATE NOCASE ASC
+                """, (rs, rowNumber) -> new EliminatedChallengeStudent(
+                rs.getLong("id"),
+                rs.getString("display_name"),
+                rs.getString("eliminated_at"),
+                rs.getInt("balance_minutes")));
     }
 
     public boolean existsActiveByUsernameIgnoreCase(String username) {

@@ -40,6 +40,23 @@ public class StudySessionRepository {
                 """, activeMapper, userId).stream().findFirst();
     }
 
+    /** Sessões abertas pertencentes somente a alunos ativos não isentos do desafio. */
+    public List<ActiveStudySession> findActiveSessionsForActiveChallengeStudents() {
+        return jdbcTemplate.query("""
+                SELECT ss.id, ss.user_id, ss.content_id, c.name AS content_name,
+                       ss.started_at, ss.last_checkpoint_at, ss.total_credited_minutes
+                  FROM study_sessions ss
+                  INNER JOIN users u ON u.id = ss.user_id
+                  INNER JOIN contents c ON c.id = ss.content_id
+                 WHERE ss.status = 'EM_ANDAMENTO'
+                   AND u.role = 'STUDENT'
+                   AND u.is_challenge_exempt = 0
+                   AND u.status = 'ATIVO'
+                   AND u.deleted_at IS NULL
+                 ORDER BY ss.started_at ASC
+                """, activeMapper);
+    }
+
     public List<StudySession> findExpiredActiveSessions(String cutoffIsoUtc) {
         return jdbcTemplate.query("""
                 SELECT id, user_id, content_id, started_at, last_checkpoint_at, ended_at,

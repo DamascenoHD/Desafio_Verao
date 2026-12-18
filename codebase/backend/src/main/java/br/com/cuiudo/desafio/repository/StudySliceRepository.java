@@ -3,6 +3,8 @@ package br.com.cuiudo.desafio.repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -77,6 +79,25 @@ public class StudySliceRepository {
                  WHERE user_id = ? AND reference_date = ?
                 """, Integer.class, userId, referenceDate);
         return total == null ? 0 : total;
+    }
+
+    /** Soma os minutos líquidos fatiados no dia para alunos ativos não isentos. */
+    public Map<Long, Integer> findNetMinutesByDateForActiveChallengeStudents(String referenceDate) {
+        Map<Long, Integer> minutesByUser = new LinkedHashMap<>();
+        jdbcTemplate.query("""
+                SELECT s.user_id, COALESCE(SUM(s.credited_minutes - s.removed_minutes), 0) AS net_minutes
+                  FROM study_session_daily_slices s
+                  INNER JOIN users u ON u.id = s.user_id
+                 WHERE s.reference_date = ?
+                   AND u.role = 'STUDENT'
+                   AND u.is_challenge_exempt = 0
+                   AND u.status = 'ATIVO'
+                   AND u.deleted_at IS NULL
+                 GROUP BY s.user_id
+                """, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    minutesByUser.put(rs.getLong("user_id"), rs.getInt("net_minutes"));
+                }, referenceDate);
+        return Map.copyOf(minutesByUser);
     }
 
     private StudySessionSlice mapSessionSlice(ResultSet resultSet, int rowNumber) throws SQLException {
