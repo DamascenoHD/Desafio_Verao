@@ -3,7 +3,7 @@ package br.com.cuiudo.desafio.dto.admin;
 import java.time.Instant;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Registro mockado de auditoria de uma ação administrativa.")
+@Schema(description = "Registro persistido de auditoria de uma ação administrativa.")
 public record AuditLogResponse(
         @Schema(description = "Identificador do registro.", example = "1") Long id,
         @Schema(description = "Nome do administrador responsável.", example = "Administrador") String adminNome,

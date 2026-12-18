@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -48,6 +49,26 @@ public class CalendarRepository {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, userId, referenceDate, studiedNetMinutes, deductedMinutes,
                 blockConsumed, calendarStatus, closingBalanceMinutes, closedAtIso);
+    }
+
+
+    public Optional<CalendarStatusEntry> findClosedDay(Long userId, String referenceDate) {
+        return jdbcTemplate.query("""
+                SELECT reference_date, studied_net_minutes, deducted_minutes,
+                       block_consumed, calendar_status, closing_balance_minutes
+                  FROM daily_calendar_status
+                 WHERE user_id = ? AND reference_date = ?
+                 LIMIT 1
+                """, rowMapper, userId, referenceDate).stream().findFirst();
+    }
+
+    public int updateClosedDayAfterHourRemoval(Long userId, String referenceDate,
+            int newStudiedNetMinutes, String newCalendarStatus) {
+        return jdbcTemplate.update("""
+                UPDATE daily_calendar_status
+                   SET studied_net_minutes = ?, calendar_status = ?
+                 WHERE user_id = ? AND reference_date = ?
+                """, newStudiedNetMinutes, newCalendarStatus, userId, referenceDate);
     }
 
     private CalendarStatusEntry mapEntry(ResultSet resultSet, int rowNumber) throws SQLException {

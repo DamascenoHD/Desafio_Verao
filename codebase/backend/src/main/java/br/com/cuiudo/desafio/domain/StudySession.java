@@ -11,5 +11,6 @@ public record StudySession(
         Instant endedAt,
         String status,
         int totalCreditedMinutes,
+        int removedMinutes,
         boolean timeoutNotified) {
 }

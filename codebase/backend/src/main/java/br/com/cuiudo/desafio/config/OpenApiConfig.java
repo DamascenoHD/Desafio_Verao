@@ -18,16 +18,16 @@ public class OpenApiConfig {
     public OpenAPI desafioCuiudoOpenApi() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("API Desafio Cuiudo — BFF")
+                        .title("API Desafio Cuiudo")
                         .version("0.1.2")
-                        .description("API BFF do Desafio Cuiudo. Autenticação, gestão de usuários, catálogo de conteúdos, "
-                                + "dashboard e sessões de estudo são persistidos em SQLite nesta fase. "
-                                + "Operações administrativas de conteúdos, sessões e auditoria permanecem mockadas."))
+                        .description("API do Desafio Cuiudo. Autenticação, gestão de usuários, catálogo de conteúdos, "
+                                + "dashboard, sessões de estudo, ajustes administrativos e trilha de auditoria "
+                                + "são persistidos em SQLite. O endpoint de snapshot do Vault está reservado ao hardening de produção da Sprint 10."))
                 .tags(List.of(
                         new Tag().name("Autenticação").description("Login, cadastro, logout e consulta do usuário autenticado com JWT e SQLite."),
                         new Tag().name("Dashboard e Conteúdos").description("Dashboard persistido e catálogo inicial de conteúdos ativos."),
                         new Tag().name("Sessões de Estudo").description("Início e finalização manual de sessões com crédito persistido no SQLite; confirmação automática reservada à Sprint 7."),
-                        new Tag().name("Administração").description("Gestão de usuários persistida; operações administrativas de conteúdos, sessões e auditoria permanecem mockadas até as próximas sprints."),
+                        new Tag().name("Administração").description("Gestão de usuários, conteúdos, sessões, remoção de horas e auditoria administrativa persistidas no SQLite."),
                         new Tag().name("Saúde e Jobs Internos").description("Verificação de saúde e contratos de jobs internos.")))
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth", new SecurityScheme()

@@ -46,14 +46,14 @@ public class InternalJobController {
     }
 
     @PostMapping("/vault-snapshot")
-    @Operation(summary = "Executar snapshot do Vault", description = "Retorna metadados fictícios; não gera arquivo, calcula checksum nem envia dados nesta sprint. Exige o token interno compartilhado.")
+    @Operation(summary = "Snapshot do Vault (Sprint 10)", description = "Endpoint reservado ao hardening de produção da Sprint 10. Ainda não gera arquivo, calcula checksum nem envia dados. Exige o token interno compartilhado.")
     @SecurityRequirement(name = "internalJobToken")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Metadados demonstrativos do snapshot retornados."),
+            @ApiResponse(responseCode = "200", description = "Resposta provisória do endpoint reservado à Sprint 10."),
             @ApiResponse(responseCode = "401", description = "Header X-Internal-Job-Token ausente ou inválido."),
             @ApiResponse(responseCode = "403", description = "Token interno não autorizado.") })
     public ResponseEntity<VaultSnapshotJobResponse> vaultSnapshot() {
-        LOGGER.info("Requisição mockada do job de snapshot do Vault recebida.");
+        LOGGER.info("Requisição recebida no endpoint de snapshot do Vault reservado ao hardening da Sprint 10.");
         return ResponseEntity.ok(new VaultSnapshotJobResponse(
                 "cuiudo-vault-20261213T150000Z.db",
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "OK"));

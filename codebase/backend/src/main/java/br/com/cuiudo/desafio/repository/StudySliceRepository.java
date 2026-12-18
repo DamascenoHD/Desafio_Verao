@@ -9,12 +9,14 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import br.com.cuiudo.desafio.domain.TopContentAggregate;
+import br.com.cuiudo.desafio.domain.StudySessionSlice;
 
 @Repository
 public class StudySliceRepository {
 
     private final JdbcTemplate jdbcTemplate;
     private final RowMapper<TopContentAggregate> topContentMapper = this::mapTopContent;
+    private final RowMapper<StudySessionSlice> sessionSliceMapper = this::mapSessionSlice;
 
     public StudySliceRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -31,6 +33,25 @@ public class StudySliceRepository {
                     credited_minutes = credited_minutes + excluded.credited_minutes,
                     updated_at = excluded.updated_at
                 """, sessionId, userId, contentId, referenceDate, deltaMinutes, nowIso, nowIso);
+    }
+
+
+    public List<StudySessionSlice> findSlicesBySessionOrderByDateDesc(Long sessionId) {
+        return jdbcTemplate.query("""
+                SELECT id, session_id, user_id, content_id, reference_date,
+                       credited_minutes, removed_minutes
+                  FROM study_session_daily_slices
+                 WHERE session_id = ?
+                 ORDER BY reference_date DESC, id DESC
+                """, sessionSliceMapper, sessionId);
+    }
+
+    public int addRemovedMinutesToSlice(Long sliceId, int deltaRemoved, String updatedAtIso) {
+        return jdbcTemplate.update("""
+                UPDATE study_session_daily_slices
+                   SET removed_minutes = removed_minutes + ?, updated_at = ?
+                 WHERE id = ? AND removed_minutes + ? <= credited_minutes
+                """, deltaRemoved, updatedAtIso, sliceId, deltaRemoved);
     }
 
     public List<TopContentAggregate> findTop3ContentsByUser(Long userId) {
@@ -56,6 +77,17 @@ public class StudySliceRepository {
                  WHERE user_id = ? AND reference_date = ?
                 """, Integer.class, userId, referenceDate);
         return total == null ? 0 : total;
+    }
+
+    private StudySessionSlice mapSessionSlice(ResultSet resultSet, int rowNumber) throws SQLException {
+        return new StudySessionSlice(
+                resultSet.getLong("id"),
+                resultSet.getLong("session_id"),
+                resultSet.getLong("user_id"),
+                resultSet.getLong("content_id"),
+                resultSet.getString("reference_date"),
+                resultSet.getInt("credited_minutes"),
+                resultSet.getInt("removed_minutes"));
     }
 
     private TopContentAggregate mapTopContent(ResultSet resultSet, int rowNumber) throws SQLException {

@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Dados para reativação mockada de um estudante eliminado.")
+@Schema(description = "Dados para reativação administrativa de um estudante eliminado.")
 public record ReactivateUserRequest(
         @Min(value = 0, message = "A quantidade de bloqueios extras não pode ser negativa.")
         @Schema(description = "Quantidade opcional de bloqueios extras.", example = "0") Integer bloqueiosExtras,

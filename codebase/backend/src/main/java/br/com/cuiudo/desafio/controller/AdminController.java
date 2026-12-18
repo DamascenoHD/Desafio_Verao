@@ -1,8 +1,6 @@
 package br.com.cuiudo.desafio.controller;
 
-import java.time.Instant;
 import java.util.List;
-import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -33,7 +31,9 @@ import br.com.cuiudo.desafio.dto.auth.UserSummaryResponse;
 import br.com.cuiudo.desafio.dto.common.MessageResponse;
 import br.com.cuiudo.desafio.dto.content.ContentResponse;
 import br.com.cuiudo.desafio.security.AuthenticatedUser;
+import br.com.cuiudo.desafio.service.AdminAuditService;
 import br.com.cuiudo.desafio.service.AdminContentService;
+import br.com.cuiudo.desafio.service.AdminSessionService;
 import br.com.cuiudo.desafio.service.AdminUserService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -54,10 +54,15 @@ public class AdminController {
     private static final Logger LOGGER = LoggerFactory.getLogger(AdminController.class);
     private final AdminUserService adminUserService;
     private final AdminContentService adminContentService;
+    private final AdminSessionService adminSessionService;
+    private final AdminAuditService adminAuditService;
 
-    public AdminController(AdminUserService adminUserService, AdminContentService adminContentService) {
+    public AdminController(AdminUserService adminUserService, AdminContentService adminContentService,
+            AdminSessionService adminSessionService, AdminAuditService adminAuditService) {
         this.adminUserService = adminUserService;
         this.adminContentService = adminContentService;
+        this.adminSessionService = adminSessionService;
+        this.adminAuditService = adminAuditService;
     }
 
     @GetMapping("/users")
@@ -171,82 +176,61 @@ public class AdminController {
     }
 
     @GetMapping("/sessions")
-    @Operation(summary = "Listar sessões", description = "Lista uma sessão em andamento e duas sessões finalizadas de demonstração.")
+    @Operation(summary = "Listar sessões", description = "Lista sessões persistidas no SQLite, priorizando sessões em andamento e permitindo filtro por aluno.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Sessões mockadas retornadas."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER.") })
+            @ApiResponse(responseCode = "200", description = "Sessões retornadas."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER.") })
     public ResponseEntity<List<AdminSessionResponse>> listSessions(
             @Parameter(description = "Filtro opcional pelo identificador do usuário.") @RequestParam(name = "userId", required = false) Long userId,
             @Parameter(description = "Página, iniciando em zero.") @RequestParam(name = "page", required = false) @Min(value = 0, message = "A página não pode ser negativa.") Integer page,
-            @Parameter(description = "Quantidade de itens por página.") @RequestParam(name = "size", required = false) @Min(value = 1, message = "O tamanho da página deve ser maior que zero.") Integer size) {
-        LOGGER.info("Requisição mockada de listagem administrativa de sessões recebida.");
-        List<AdminSessionResponse> sessions = List.of(
-                new AdminSessionResponse(45L, 2L, "Guilherme Ottz", "ALC", Instant.parse("2026-12-10T18:00:00Z"),
-                        null, "EM_ANDAMENTO", 0, 0, 0),
-                new AdminSessionResponse(44L, 3L, "Ana Clara", "AOC", Instant.parse("2026-12-09T18:00:00Z"),
-                        Instant.parse("2026-12-09T18:45:00Z"), "FINALIZADA_MANUAL", 45, 0, 45),
-                new AdminSessionResponse(43L, 4L, "Pedro Henrique", "ASDL", Instant.parse("2026-12-08T17:00:00Z"),
-                        Instant.parse("2026-12-08T19:00:00Z"), "FINALIZADA_TIMEOUT_2H", 120, 0, 120));
-        Stream<AdminSessionResponse> filtered = sessions.stream();
-        if (userId != null) {
-            filtered = filtered.filter(session -> session.usuarioId().equals(userId));
-        }
-        List<AdminSessionResponse> result = filtered.toList();
-        int pageNumber = page == null ? 0 : page;
-        int pageSize = size == null ? 20 : size;
-        int from = Math.min(pageNumber * pageSize, result.size());
-        int to = Math.min(from + pageSize, result.size());
-        return ResponseEntity.ok(result.subList(from, to));
+            @Parameter(description = "Quantidade de itens por página (1 a 100; padrão 50).") @RequestParam(name = "size", required = false) @Min(value = 1, message = "O tamanho da página deve ser maior que zero.") Integer size,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        LOGGER.info("Listagem administrativa de sessões solicitada. adminId={} userFilter={}",
+                admin.id(), userId);
+        return ResponseEntity.ok(adminSessionService.listSessions(
+                userId, page == null ? 0 : page, size == null ? 50 : size));
     }
 
     @PostMapping("/sessions/{sessionId}/force-stop")
-    @Operation(summary = "Forçar encerramento de sessão", description = "Simula o encerramento administrativo de uma sessão esquecida.")
+    @Operation(summary = "Forçar encerramento de sessão", description = "Encerra uma sessão em andamento, reconcilia os minutos creditados e registra auditoria no SQLite.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Sessão encerrada de forma demonstrativa."),
-            @ApiResponse(responseCode = "400", description = "Minutos mantidos ou motivo inválido."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER."),
-            @ApiResponse(responseCode = "404", description = "Sessão não encontrada no contrato futuro."),
-            @ApiResponse(responseCode = "409", description = "Sessão não está em andamento no contrato futuro.") })
-    public ResponseEntity<MessageResponse> forceStop(@PathVariable("sessionId") long sessionId,
-            @Valid @RequestBody ForceStopSessionRequest request) {
-        LOGGER.info("Requisição mockada de encerramento forçado recebida. sessionId={} minutosMantidos={}",
-                sessionId, request.minutosMantidos());
-        return ResponseEntity.ok(new MessageResponse("Sessão encerrada com ajuste demonstrativo."));
+            @ApiResponse(responseCode = "200", description = "Sessão encerrada pelo administrador."),
+            @ApiResponse(responseCode = "400", description = "Sessão não está em andamento ou minutos excedem o tempo decorrido."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER."),
+            @ApiResponse(responseCode = "404", description = "Sessão não encontrada.") })
+    public ResponseEntity<MessageResponse> forceStop(
+            @PathVariable("sessionId") long sessionId,
+            @Valid @RequestBody ForceStopSessionRequest request,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        return ResponseEntity.ok(adminSessionService.forceStopSession(sessionId, request, admin.id()));
     }
 
     @PostMapping("/sessions/{sessionId}/remove-hours")
-    @Operation(summary = "Remover horas de sessão", description = "Simula a remoção administrativa de minutos creditados.")
+    @Operation(summary = "Remover horas de sessão", description = "Remove minutos das fatias diárias mais recentes, atualiza o saldo e registra auditoria no SQLite.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Horas removidas de forma demonstrativa."),
-            @ApiResponse(responseCode = "400", description = "Quantidade ou motivo inválido."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER."),
-            @ApiResponse(responseCode = "404", description = "Sessão não encontrada no contrato futuro.") })
-    public ResponseEntity<RemoveHoursResponse> removeHours(@PathVariable("sessionId") long sessionId,
-            @Valid @RequestBody RemoveHoursRequest request) {
-        LOGGER.info("Requisição mockada de remoção de horas recebida. sessionId={} minutos={}",
-                sessionId, request.minutosRemover());
-        return ResponseEntity.ok(new RemoveHoursResponse("Horas removidas com sucesso.", 120));
+            @ApiResponse(responseCode = "200", description = "Horas removidas."),
+            @ApiResponse(responseCode = "400", description = "Quantidade indisponível ou sessão ainda em andamento."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER."),
+            @ApiResponse(responseCode = "404", description = "Sessão não encontrada.") })
+    public ResponseEntity<RemoveHoursResponse> removeHours(
+            @PathVariable("sessionId") long sessionId,
+            @Valid @RequestBody RemoveHoursRequest request,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        return ResponseEntity.ok(adminSessionService.removeHours(sessionId, request, admin.id()));
     }
 
     @GetMapping("/audit-logs")
-    @Operation(summary = "Consultar auditoria", description = "Retorna registros fictícios da trilha de auditoria administrativa.")
+    @Operation(summary = "Consultar auditoria", description = "Consulta a trilha persistida de ações administrativas, ordenada da mais recente para a mais antiga.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Registros mockados de auditoria retornados."),
-            @ApiResponse(responseCode = "403", description = "Acesso restrito ao perfil MASTER.") })
+            @ApiResponse(responseCode = "200", description = "Registros de auditoria retornados."),
+            @ApiResponse(responseCode = "403", description = "Acesso restrito a MASTER.") })
     public ResponseEntity<List<AuditLogResponse>> auditLogs(
             @Parameter(description = "Página, iniciando em zero.") @RequestParam(name = "page", required = false) @Min(value = 0, message = "A página não pode ser negativa.") Integer page,
-            @Parameter(description = "Quantidade de itens por página.") @RequestParam(name = "size", required = false) @Min(value = 1, message = "O tamanho da página deve ser maior que zero.") Integer size) {
-        LOGGER.info("Requisição mockada de auditoria administrativa recebida.");
-        List<AuditLogResponse> logs = List.of(
-                new AuditLogResponse(1L, "Administrador", "Guilherme Ottz", "ADMIN_GRANT", null, null,
-                        0, 1, "Reconhecimento de participação.", Instant.parse("2026-12-10T19:00:00Z")),
-                new AuditLogResponse(2L, "Administrador", "Pedro Henrique", "ADMIN_REACTIVATION_RESET", null, null,
-                        120, 0, "Revisão administrativa.", Instant.parse("2026-12-11T10:00:00Z")));
-        int pageNumber = page == null ? 0 : page;
-        int pageSize = size == null ? 20 : size;
-        int from = Math.min(pageNumber * pageSize, logs.size());
-        int to = Math.min(from + pageSize, logs.size());
-        return ResponseEntity.ok(logs.subList(from, to));
+            @Parameter(description = "Quantidade de itens por página (1 a 100; padrão 50).") @RequestParam(name = "size", required = false) @Min(value = 1, message = "O tamanho da página deve ser maior que zero.") Integer size,
+            @AuthenticationPrincipal AuthenticatedUser admin) {
+        LOGGER.info("Consulta de auditoria administrativa solicitada. adminId={}", admin.id());
+        return ResponseEntity.ok(adminAuditService.listAuditLogs(
+                page == null ? 0 : page, size == null ? 50 : size));
     }
 
 }

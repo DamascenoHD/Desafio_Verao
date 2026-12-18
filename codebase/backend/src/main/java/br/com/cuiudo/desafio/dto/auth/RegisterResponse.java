@@ -2,7 +2,7 @@ package br.com.cuiudo.desafio.dto.auth;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Confirmação de cadastro mockado.")
+@Schema(description = "Confirmação do cadastro persistido do usuário.")
 public record RegisterResponse(
         @Schema(description = "Identificador atribuído ao usuário.", example = "12") Long id,
         @Schema(description = "Nome de usuário cadastrado.", example = "guilherme.ottz") String username,

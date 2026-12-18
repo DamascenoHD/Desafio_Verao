@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Dados para concessão mockada de cartas de bloqueio.")
+@Schema(description = "Dados para concessão administrativa de cartas de bloqueio.")
 public record GrantBlocksRequest(
         @NotNull(message = "A quantidade de bloqueios é obrigatória.")
         @Min(value = 1, message = "A quantidade de bloqueios deve ser maior que zero.")

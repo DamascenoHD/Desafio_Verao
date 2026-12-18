@@ -14,6 +14,7 @@ import br.com.cuiudo.desafio.domain.ActiveStudySession;
 import br.com.cuiudo.desafio.domain.OnlineStudySession;
 import br.com.cuiudo.desafio.domain.PendingTimeoutAlert;
 import br.com.cuiudo.desafio.domain.StudySession;
+import br.com.cuiudo.desafio.dto.admin.AdminSessionResponse;
 
 @Repository
 public class StudySessionRepository {
@@ -42,7 +43,7 @@ public class StudySessionRepository {
     public List<StudySession> findExpiredActiveSessions(String cutoffIsoUtc) {
         return jdbcTemplate.query("""
                 SELECT id, user_id, content_id, started_at, last_checkpoint_at, ended_at,
-                       status, total_credited_minutes, timeout_notified
+                       status, total_credited_minutes, removed_minutes, timeout_notified
                   FROM study_sessions
                  WHERE status = 'EM_ANDAMENTO' AND started_at <= ?
                  ORDER BY started_at ASC
@@ -52,7 +53,7 @@ public class StudySessionRepository {
     public List<StudySession> findActiveSessionsWithCheckpointBefore(String cutoffIsoUtc) {
         return jdbcTemplate.query("""
                 SELECT id, user_id, content_id, started_at, last_checkpoint_at, ended_at,
-                       status, total_credited_minutes, timeout_notified
+                       status, total_credited_minutes, removed_minutes, timeout_notified
                   FROM study_sessions
                  WHERE status = 'EM_ANDAMENTO'
                    AND started_at < ?
@@ -88,11 +89,61 @@ public class StudySessionRepository {
     public Optional<StudySession> findById(Long sessionId) {
         return jdbcTemplate.query("""
                 SELECT id, user_id, content_id, started_at, last_checkpoint_at, ended_at,
-                       status, total_credited_minutes, timeout_notified
+                       status, total_credited_minutes, removed_minutes, timeout_notified
                   FROM study_sessions
                  WHERE id = ?
                  LIMIT 1
                 """, sessionMapper, sessionId).stream().findFirst();
+    }
+
+
+    public List<AdminSessionResponse> findSessionsForAdmin(Long userId, int limit, int offset) {
+        String sql = """
+                SELECT ss.id AS session_id, ss.user_id, u.display_name AS user_name,
+                       c.name AS content_name, ss.started_at, ss.ended_at, ss.status,
+                       ss.total_credited_minutes, ss.removed_minutes,
+                       (ss.total_credited_minutes - ss.removed_minutes) AS available_minutes
+                  FROM study_sessions ss
+                  INNER JOIN users u ON u.id = ss.user_id
+                  INNER JOIN contents c ON c.id = ss.content_id
+                 WHERE (? IS NULL OR ss.user_id = ?)
+                 ORDER BY CASE WHEN ss.status = 'EM_ANDAMENTO' THEN 0 ELSE 1 END,
+                          ss.started_at DESC
+                 LIMIT ? OFFSET ?
+                """;
+        return jdbcTemplate.query(sql, (rs, rowNumber) -> {
+            String endedAt = rs.getString("ended_at");
+            return new AdminSessionResponse(
+                    rs.getLong("session_id"),
+                    rs.getLong("user_id"),
+                    rs.getString("user_name"),
+                    rs.getString("content_name"),
+                    Instant.parse(rs.getString("started_at")),
+                    endedAt == null ? null : Instant.parse(endedAt),
+                    rs.getString("status"),
+                    rs.getInt("total_credited_minutes"),
+                    rs.getInt("removed_minutes"),
+                    rs.getInt("available_minutes"));
+        }, userId, userId, limit, offset);
+    }
+
+    public int updateAfterAdminForceStop(Long sessionId, String endedAtIso, String lastCheckpointIso,
+            int totalCreditedMinutes, int removedMinutes, String updatedAtIso) {
+        return jdbcTemplate.update("""
+                UPDATE study_sessions
+                   SET status = 'FINALIZADA_ADMIN', ended_at = ?, last_checkpoint_at = ?,
+                       total_credited_minutes = ?, removed_minutes = ?, updated_at = ?
+                 WHERE id = ? AND status = 'EM_ANDAMENTO'
+                """, endedAtIso, lastCheckpointIso, totalCreditedMinutes, removedMinutes,
+                updatedAtIso, sessionId);
+    }
+
+    public int updateAfterAdminRemoveHours(Long sessionId, int newRemovedMinutes, String updatedAtIso) {
+        return jdbcTemplate.update("""
+                UPDATE study_sessions
+                   SET removed_minutes = ?, status = 'AJUSTADA_ADMIN', updated_at = ?
+                 WHERE id = ?
+                """, newRemovedMinutes, updatedAtIso, sessionId);
     }
 
     public int markTimeoutNotified(Long sessionId, Long userId, String updatedAtIso) {
@@ -174,6 +225,7 @@ public class StudySessionRepository {
                 endedAt == null ? null : Instant.parse(endedAt),
                 resultSet.getString("status"),
                 resultSet.getInt("total_credited_minutes"),
+                resultSet.getInt("removed_minutes"),
                 resultSet.getInt("timeout_notified") == 1);
     }
 
