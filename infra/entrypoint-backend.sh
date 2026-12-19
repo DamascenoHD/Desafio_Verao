@@ -1,6 +1,9 @@
 #!/usr/bin/env sh
 set -eu
 
+JAVA_OPTS="${JAVA_OPTS:--XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:+UseSerialGC -Duser.timezone=America/Sao_Paulo}"
+export JAVA_OPTS
+
 if [ "${LITESTREAM_ENABLED:-false}" != "true" ]; then
     # exec makes the JVM PID 1 so it receives SIGTERM directly.
     exec java ${JAVA_OPTS:-} -jar /app/app.jar

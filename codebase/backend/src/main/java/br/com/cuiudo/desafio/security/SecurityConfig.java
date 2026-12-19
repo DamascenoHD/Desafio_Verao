@@ -39,10 +39,19 @@ public class SecurityConfig {
     }
 
     @Bean
+    public FilterRegistrationBean<CsrfHeaderAndOriginFilter> csrfFilterServletRegistration(
+            CsrfHeaderAndOriginFilter filter) {
+        FilterRegistrationBean<CsrfHeaderAndOriginFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             CorsConfigurationSource corsConfigurationSource,
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            CsrfHeaderAndOriginFilter csrfHeaderAndOriginFilter,
             InternalJobTokenFilter internalJobTokenFilter,
             CustomAuthenticationEntryPoint authenticationEntryPoint,
             CustomAccessDeniedHandler accessDeniedHandler) throws Exception {
@@ -69,6 +78,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("MASTER")
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().permitAll())
+                .addFilterBefore(csrfHeaderAndOriginFilter, org.springframework.web.filter.CorsFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(internalJobTokenFilter, JwtAuthenticationFilter.class);
         return http.build();

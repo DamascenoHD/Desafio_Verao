@@ -27,7 +27,12 @@ export default function HomePage() {
   const { data, error, isLoading, mutate } = useSWR<DashboardData>(
     ["dashboard", year, month],
     () => apiClient.dashboard.get(year, month),
-    { refreshInterval: 15_000, revalidateOnFocus: true },
+    {
+      refreshInterval: 60_000,
+      refreshWhenHidden: false,
+      refreshWhenOffline: false,
+      revalidateOnFocus: true,
+    },
   );
 
   useEffect(() => {

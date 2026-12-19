@@ -24,8 +24,11 @@ import type {
   UserSummary,
 } from "@/types/api";
 
+const AUTH_MODE = process.env.NEXT_PUBLIC_AUTH_MODE ?? "BEARER";
+const COOKIE_AUTH_ENABLED = AUTH_MODE === "COOKIE_HTTPONLY";
 const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080/api/v1"
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  (COOKIE_AUTH_ENABLED ? "/api/bff" : "http://localhost:8080/api/v1")
 ).replace(/\/$/, "");
 
 export class ApiClientError extends Error {
@@ -50,15 +53,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
     headers.set("Content-Type", "application/json");
     headers.set("X-Requested-With", "CuiudoWeb");
-    const storedToken = typeof window !== "undefined"
+    const storedToken = !COOKIE_AUTH_ENABLED && typeof window !== "undefined"
       ? window.localStorage.getItem("cuiudo_access_token")
       : null;
-    if (storedToken && path !== "/auth/login") {
+    if (!COOKIE_AUTH_ENABLED && storedToken && path !== "/auth/login") {
       headers.set("Authorization", `Bearer ${storedToken}`);
     }
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers,
+      credentials: "include",
       cache: "no-store",
     });
   } catch {
@@ -69,7 +73,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     if (response.status === 401 && path !== "/auth/login" && typeof window !== "undefined") {
-      window.localStorage.removeItem("cuiudo_access_token");
+      if (!COOKIE_AUTH_ENABLED) {
+        window.localStorage.removeItem("cuiudo_access_token");
+      }
       if (window.location.pathname !== "/login") {
         window.location.assign("/login");
       }

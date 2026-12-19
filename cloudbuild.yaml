@@ -1,14 +1,14 @@
 substitutions:
-  _REGION: southamerica-east1
+  _REGION: us-east1
   _REPO: cuiudo-repo
-  _APP_VERSION: "0.1.6"
+  _APP_VERSION: "1.0.0"
   _BACKEND_SERVICE: cuiudo-backend
   _FRONTEND_SERVICE: cuiudo-frontend
   _ENV_FILE_BACKEND: codebase/backend/.env.prod
   _ENV_FILE_FRONTEND: codebase/frontend/.env.prod
 
 steps:
-  # Step 1 — Build do backend.
+  # Step 1 — Build do backend com uma única tag versionada.
   - id: build-backend
     name: gcr.io/cloud-builders/docker
     args:
@@ -16,21 +16,18 @@ steps:
       - -f
       - codebase/backend/Dockerfile
       - -t
-      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:${_APP_VERSION}
-      - -t
-      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:latest
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:${_APP_VERSION}
       - codebase/backend
 
-  # Step 2 — Push do backend.
+  # Step 2 — Push somente da tag da versão.
   - id: push-backend
     name: gcr.io/cloud-builders/docker
     args:
       - push
-      - --all-tags
-      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:${_APP_VERSION}
     waitFor: [build-backend]
 
-  # Step 3 — Prepara env-vars-file sem segredos. Sem .env.prod, usa defaults de produção.
+  # Step 3 — Prepara env-vars-file sem segredos.
   - id: prepare-backend-env
     name: gcr.io/cloud-builders/gcloud
     entrypoint: bash
@@ -54,6 +51,7 @@ steps:
         AUTH_COOKIE_NAME=cuiudo_access_token
         AUTH_COOKIE_SECURE=true
         AUTH_COOKIE_SAMESITE=Lax
+        CORS_ALLOWED_ORIGINS=http://localhost:3000
         LITESTREAM_ENABLED=true
         LITESTREAM_GCS_BUCKET=pptnc-stage-cuiudo-sqlite-repl
         VAULT_ENABLED=true
@@ -61,7 +59,12 @@ steps:
         GCP_PROJECT_ID=pptnc-stage
         ENVVARS
         fi
-        infra/scripts/env-to-cloudrun.sh "$${SOURCE_ENV}" /workspace/backend-env.yaml
+        infra/scripts/env-to-cloudrun.sh "$${SOURCE_ENV}" /workspace/backend-env.yaml \
+          AUTH_TRANSPORT_MODE=COOKIE_HTTPONLY AUTH_COOKIE_SECURE=true \
+          AUTH_COOKIE_NAME=cuiudo_access_token AUTH_COOKIE_SAMESITE=Lax \
+          LITESTREAM_ENABLED=true VAULT_ENABLED=true \
+          LITESTREAM_GCS_BUCKET=pptnc-stage-cuiudo-sqlite-repl \
+          VAULT_GCS_BUCKET=pptnc-stage-cuiudo-vault GCP_PROJECT_ID=pptnc-stage
     waitFor: [push-backend]
 
   # Step 4 — Deploy do backend (uma instância para evitar split-brain do SQLite).
@@ -72,19 +75,20 @@ steps:
       - -ceu
       - |
         gcloud run deploy "${_BACKEND_SERVICE}" \
-          --image="southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:${_APP_VERSION}" \
+          --image="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-backend:${_APP_VERSION}" \
           --region="${_REGION}" \
           --service-account="sa-cuiudo-backend@$PROJECT_ID.iam.gserviceaccount.com" \
           --allow-unauthenticated \
-          --port=8080 --cpu=1 --memory=1Gi --no-cpu-throttling \
+          --port=8080 --cpu=1 --memory=512Mi --cpu-throttling \
           --min-instances=0 --max-instances=1 --concurrency=40 \
+          --startup-probe=httpGet.path=/api/v1/health,httpGet.port=8080,timeoutSeconds=5,periodSeconds=10,failureThreshold=8 \
           --env-vars-file=/workspace/backend-env.yaml \
           --set-secrets=JWT_SECRET=cuiudo-jwt-secret:latest,ADMIN_DEFAULT_PASSWORD=cuiudo-admin-password:latest,INTERNAL_SCHEDULER_TOKEN=cuiudo-scheduler-token:latest
         gcloud run services describe "${_BACKEND_SERVICE}" --region="${_REGION}" \
           --format='value(status.url)' > /workspace/backend_url.txt
     waitFor: [prepare-backend-env]
 
-  # Step 5 — Build do frontend com configurações públicas embutidas no bundle.
+  # Step 5 — Build frontend com BFF same-origin e autenticação Cookie HttpOnly.
   - id: build-frontend
     name: gcr.io/cloud-builders/docker
     args:
@@ -98,22 +102,19 @@ steps:
       - --build-arg
       - NEXT_PUBLIC_AUTH_MODE=COOKIE_HTTPONLY
       - -t
-      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:${_APP_VERSION}
-      - -t
-      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:latest
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:${_APP_VERSION}
       - codebase/frontend
     waitFor: [deploy-backend]
 
-  # Step 6 — Push do frontend.
+  # Step 6 — Push somente da tag da versão.
   - id: push-frontend
     name: gcr.io/cloud-builders/docker
     args:
       - push
-      - --all-tags
-      - southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:${_APP_VERSION}
     waitFor: [build-frontend]
 
-  # Step 7 — Prepara env-vars-file do frontend e injeta a URL real do backend.
+  # Step 7 — Prepara env-vars-file do frontend e injeta URL interna real do backend.
   - id: prepare-frontend-env
     name: gcr.io/cloud-builders/gcloud
     entrypoint: bash
@@ -134,10 +135,12 @@ steps:
         NEXT_PUBLIC_AUTH_MODE=COOKIE_HTTPONLY
         ENVVARS
         fi
-        infra/scripts/env-to-cloudrun.sh "$${SOURCE_ENV}" /workspace/frontend-env.yaml "BACKEND_INTERNAL_URL=$${BACKEND_URL}"
+        infra/scripts/env-to-cloudrun.sh "$${SOURCE_ENV}" /workspace/frontend-env.yaml \
+          "BACKEND_INTERNAL_URL=$${BACKEND_URL}" NEXT_PUBLIC_API_BASE_URL=/api/bff \
+          NEXT_PUBLIC_AUTH_MODE=COOKIE_HTTPONLY
     waitFor: [push-frontend]
 
-  # Step 8 — Deploy do frontend e atualiza CORS com a origem publicada.
+  # Step 8 — Deploy frontend e configura CORS do backend com a origem HTTPS real.
   - id: deploy-frontend
     name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
     entrypoint: bash
@@ -145,12 +148,13 @@ steps:
       - -ceu
       - |
         gcloud run deploy "${_FRONTEND_SERVICE}" \
-          --image="southamerica-east1-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:${_APP_VERSION}" \
+          --image="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/cuiudo-frontend:${_APP_VERSION}" \
           --region="${_REGION}" \
           --service-account="sa-cuiudo-frontend@$PROJECT_ID.iam.gserviceaccount.com" \
           --allow-unauthenticated \
-          --port=3000 --cpu=1 --memory=512Mi \
-          --min-instances=0 --max-instances=3 --concurrency=80 \
+          --port=3000 --cpu=1 --memory=512Mi --cpu-throttling \
+          --min-instances=0 --max-instances=2 --concurrency=80 \
+          --startup-probe=httpGet.path=/login,httpGet.port=3000,timeoutSeconds=5,periodSeconds=10,failureThreshold=5 \
           --env-vars-file=/workspace/frontend-env.yaml
         FRONTEND_URL=$(gcloud run services describe "${_FRONTEND_SERVICE}" --region="${_REGION}" --format='value(status.url)')
         gcloud run services update "${_BACKEND_SERVICE}" --region="${_REGION}" \
@@ -158,8 +162,7 @@ steps:
         printf '%s\n' "$${FRONTEND_URL}" > /workspace/frontend_url.txt
     waitFor: [prepare-frontend-env]
 
-  # Step 9 — Smoke test do que existe nesta sprint (health e placeholder /).
-  # /login só será criado na Sprint 3 e, portanto, não faz parte deste smoke test.
+  # Step 9 — Smoke test dos endpoints HTTPS publicados.
   - id: smoke-test
     name: gcr.io/google.com/cloudsdktool/google-cloud-cli:stable
     entrypoint: bash
@@ -168,6 +171,7 @@ steps:
       - |
         BACKEND_URL=$(cat /workspace/backend_url.txt)
         FRONTEND_URL=$(cat /workspace/frontend_url.txt)
+        [[ "$${BACKEND_URL}" == https://* && "$${FRONTEND_URL}" == https://* ]]
         curl --fail --silent --show-error "$${BACKEND_URL}/api/v1/health"
         curl --fail --silent --show-error "$${FRONTEND_URL}/"
     waitFor: [deploy-frontend]

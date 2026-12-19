@@ -19,6 +19,8 @@ import br.com.cuiudo.desafio.service.AdminAuditService;
 import br.com.cuiudo.desafio.service.AdminContentService;
 import br.com.cuiudo.desafio.service.AdminSessionService;
 import br.com.cuiudo.desafio.service.AdminUserService;
+import br.com.cuiudo.desafio.security.AuthCookieManager;
+import br.com.cuiudo.desafio.security.CsrfHeaderAndOriginFilter;
 import br.com.cuiudo.desafio.service.AuthService;
 import br.com.cuiudo.desafio.service.DashboardService;
 import br.com.cuiudo.desafio.service.StudyService;
@@ -44,6 +46,12 @@ class BffControllersContractTest {
 
     @MockBean
     private AuthService authService;
+
+    @MockBean
+    private AuthCookieManager authCookieManager;
+
+    @MockBean
+    private CsrfHeaderAndOriginFilter csrfHeaderAndOriginFilter;
 
     @MockBean
     private DashboardService dashboardService;

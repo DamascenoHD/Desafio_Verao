@@ -1,4 +1,9 @@
 app:
+  auth:
+    transport-mode: ${AUTH_TRANSPORT_MODE:BEARER}
+    cookie-name: ${AUTH_COOKIE_NAME:cuiudo_access_token}
+    cookie-secure: ${AUTH_COOKIE_SECURE:false}
+    cookie-same-site: ${AUTH_COOKIE_SAMESITE:Lax}
   jobs:
     run-catchup-on-startup: ${APP_JOBS_RUN_CATCHUP_ON_STARTUP:true}
   study:

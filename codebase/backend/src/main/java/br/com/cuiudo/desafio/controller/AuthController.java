@@ -1,8 +1,10 @@
 package br.com.cuiudo.desafio.controller;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -15,9 +17,11 @@ import br.com.cuiudo.desafio.dto.auth.RegisterRequest;
 import br.com.cuiudo.desafio.dto.auth.RegisterResponse;
 import br.com.cuiudo.desafio.dto.auth.UserSummaryResponse;
 import br.com.cuiudo.desafio.dto.common.MessageResponse;
+import br.com.cuiudo.desafio.security.AuthCookieManager;
 import br.com.cuiudo.desafio.security.AuthenticatedUser;
 import br.com.cuiudo.desafio.service.AuthService;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -30,9 +34,19 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class AuthController {
 
     private final AuthService authService;
+    private final AuthCookieManager authCookieManager;
+    private final String transportMode;
+    private final long jwtExpirationMinutes;
 
-    public AuthController(AuthService authService) {
+    public AuthController(
+            AuthService authService,
+            AuthCookieManager authCookieManager,
+            @Value("${app.auth.transport-mode:BEARER}") String transportMode,
+            @Value("${JWT_EXPIRATION_MINUTES:480}") long jwtExpirationMinutes) {
         this.authService = authService;
+        this.authCookieManager = authCookieManager;
+        this.transportMode = transportMode;
+        this.jwtExpirationMinutes = jwtExpirationMinutes;
     }
 
     @PostMapping("/login")
@@ -41,8 +55,16 @@ public class AuthController {
             @ApiResponse(responseCode = "200", description = "Login realizado com sucesso."),
             @ApiResponse(responseCode = "400", description = "Corpo da requisição inválido."),
             @ApiResponse(responseCode = "401", description = "Usuário ou senha inválidos.") })
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(authService.login(request));
+    public ResponseEntity<LoginResponse> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletResponse servletResponse) {
+        LoginResponse loginResponse = authService.login(request);
+        if (isCookieTransport()) {
+            servletResponse.addHeader(HttpHeaders.SET_COOKIE,
+                    authCookieManager.createAuthCookie(loginResponse.token(), jwtExpirationMinutes * 60).toString());
+            return ResponseEntity.ok(new LoginResponse(null, loginResponse.usuario()));
+        }
+        return ResponseEntity.ok(loginResponse);
     }
 
     @PostMapping("/register")
@@ -61,8 +83,15 @@ public class AuthController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Sessão encerrada com sucesso."),
             @ApiResponse(responseCode = "401", description = "Usuário não autenticado.") })
-    public ResponseEntity<MessageResponse> logout() {
+    public ResponseEntity<MessageResponse> logout(HttpServletResponse servletResponse) {
+        if (isCookieTransport()) {
+            servletResponse.addHeader(HttpHeaders.SET_COOKIE, authCookieManager.createLogoutCookie().toString());
+        }
         return ResponseEntity.ok(new MessageResponse("Sessão encerrada com sucesso."));
+    }
+
+    private boolean isCookieTransport() {
+        return "COOKIE_HTTPONLY".equalsIgnoreCase(transportMode);
     }
 
     @GetMapping("/me")

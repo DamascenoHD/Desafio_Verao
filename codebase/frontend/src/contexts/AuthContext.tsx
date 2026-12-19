@@ -14,6 +14,8 @@ import { ApiClientError, apiClient } from "@/lib/api-client";
 import type { LoginRequest, UserSummary } from "@/types/api";
 
 const TOKEN_STORAGE_KEY = "cuiudo_access_token";
+const AUTH_MODE = process.env.NEXT_PUBLIC_AUTH_MODE ?? "BEARER";
+const COOKIE_AUTH_ENABLED = AUTH_MODE === "COOKIE_HTTPONLY";
 
 type AuthContextValue = {
   user: UserSummary | null;
@@ -34,20 +36,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const clearSession = useCallback(() => {
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    if (!COOKIE_AUTH_ENABLED) {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshUser = useCallback(async (): Promise<UserSummary | null> => {
-    const storedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!storedToken) {
-      setToken(null);
-      setUser(null);
-      return null;
+    if (!COOKIE_AUTH_ENABLED) {
+      const storedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (!storedToken) {
+        setToken(null);
+        setUser(null);
+        return null;
+      }
+      setToken(storedToken);
     }
 
-    setToken(storedToken);
     try {
       const currentUser = await apiClient.auth.me();
       setUser(currentUser);
@@ -73,13 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    const storedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!storedToken) {
-      setIsLoading(false);
-      return () => { active = false; };
+
+    if (!COOKIE_AUTH_ENABLED) {
+      const storedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (!storedToken) {
+        setIsLoading(false);
+        return () => { active = false; };
+      }
+      setToken(storedToken);
     }
 
-    setToken(storedToken);
     apiClient.auth.me()
       .then((currentUser) => {
         if (active) setUser(currentUser);
@@ -88,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (error instanceof ApiClientError && error.status === 401) {
           clearSession();
-          router.replace("/login");
+          if (!COOKIE_AUTH_ENABLED) router.replace("/login");
         }
       })
       .finally(() => {
@@ -100,6 +109,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (credentials: LoginRequest) => {
     const response = await apiClient.auth.login(credentials);
+    if (COOKIE_AUTH_ENABLED) {
+      setToken(null);
+      setUser(response.usuario);
+      return;
+    }
     if (!response.token) {
       throw new Error("O servidor não retornou um token de autenticação.");
     }
@@ -110,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      if (window.localStorage.getItem(TOKEN_STORAGE_KEY)) {
+      if (COOKIE_AUTH_ENABLED || window.localStorage.getItem(TOKEN_STORAGE_KEY)) {
         await apiClient.auth.logout();
       }
     } finally {

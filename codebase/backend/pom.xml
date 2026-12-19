@@ -13,7 +13,7 @@
 
     <groupId>br.com.cuiudo</groupId>
     <artifactId>desafio-cuiudo-backend</artifactId>
-    <version>0.1.6</version>
+    <version>1.0.0</version>
     <name>desafio-cuiudo-backend</name>
     <description>API inicial do Desafio Cuiudo.</description>
 
@@ -23,10 +23,26 @@
         <springdoc.version>2.10.2</springdoc.version>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.google.cloud</groupId>
+                <artifactId>libraries-bom</artifactId>
+                <version>26.97.0</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.google.cloud</groupId>
+            <artifactId>google-cloud-storage</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

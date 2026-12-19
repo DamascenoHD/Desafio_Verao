@@ -6,6 +6,12 @@ services:
     container_name: cuiudo-backend
     env_file:
       - ./codebase/backend/.env
+    environment:
+      AUTH_TRANSPORT_MODE: ${AUTH_TRANSPORT_MODE:-BEARER}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      VAULT_ENABLED: ${VAULT_ENABLED:-false}
+      APP_TEMP_DIR: /app/tmp
     ports:
       - "8080:8080"
     volumes:
@@ -26,15 +32,16 @@ services:
       context: ./codebase/frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_BASE_URL: "http://localhost:8080/api/v1"
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api/v1}
         NEXT_PUBLIC_APP_NAME: "Desafio Cuiudo"
-        NEXT_PUBLIC_AUTH_MODE: "BEARER"
+        NEXT_PUBLIC_AUTH_MODE: ${NEXT_PUBLIC_AUTH_MODE:-BEARER}
     container_name: cuiudo-frontend
     env_file:
       - ./codebase/frontend/.env
     environment:
       # The standalone image is a production build, even though the example env is dev-oriented.
       NODE_ENV: production
+      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:8080}
     ports:
       - "3000:3000"
     depends_on:

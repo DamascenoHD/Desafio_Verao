@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import br.com.cuiudo.desafio.dto.internal.DailyClosingJobResponse;
 import br.com.cuiudo.desafio.dto.internal.VaultSnapshotJobResponse;
 import br.com.cuiudo.desafio.service.DailyClosingService;
+import br.com.cuiudo.desafio.service.VaultSnapshotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -24,9 +25,12 @@ public class InternalJobController {
     private static final Logger LOGGER = LoggerFactory.getLogger(InternalJobController.class);
 
     private final DailyClosingService dailyClosingService;
+    private final VaultSnapshotService vaultSnapshotService;
 
-    public InternalJobController(DailyClosingService dailyClosingService) {
+    public InternalJobController(DailyClosingService dailyClosingService,
+            VaultSnapshotService vaultSnapshotService) {
         this.dailyClosingService = dailyClosingService;
+        this.vaultSnapshotService = vaultSnapshotService;
     }
 
     @PostMapping("/daily-closing")
@@ -46,16 +50,14 @@ public class InternalJobController {
     }
 
     @PostMapping("/vault-snapshot")
-    @Operation(summary = "Snapshot do Vault (Sprint 10)", description = "Endpoint reservado ao hardening de produção da Sprint 10. Ainda não gera arquivo, calcula checksum nem envia dados. Exige o token interno compartilhado.")
+    @Operation(summary = "Gerar snapshot do Vault", description = "Cria uma cópia consistente do SQLite, verifica a integridade, calcula SHA-256 e, quando habilitado, envia os arquivos ao GCS em modo somente-criação.")
     @SecurityRequirement(name = "internalJobToken")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Resposta provisória do endpoint reservado à Sprint 10."),
+            @ApiResponse(responseCode = "200", description = "Snapshot validado e processado."),
             @ApiResponse(responseCode = "401", description = "Header X-Internal-Job-Token ausente ou inválido."),
             @ApiResponse(responseCode = "403", description = "Token interno não autorizado.") })
     public ResponseEntity<VaultSnapshotJobResponse> vaultSnapshot() {
-        LOGGER.info("Requisição recebida no endpoint de snapshot do Vault reservado ao hardening da Sprint 10.");
-        return ResponseEntity.ok(new VaultSnapshotJobResponse(
-                "cuiudo-vault-20261213T150000Z.db",
-                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "OK"));
+        LOGGER.info("Requisição recebida para geração de snapshot do Vault.");
+        return ResponseEntity.ok(vaultSnapshotService.createSnapshot());
     }
 }
